@@ -1,0 +1,212 @@
+import Foundation
+
+#if canImport(FoundationNetworking)
+  import FoundationNetworking
+#endif
+
+/// The root of one viewer, shared by JSON requests, the write Origin and AVPlayer.
+public struct Server: Sendable, Hashable {
+  public let url: URL
+
+  public init(_ address: String) throws {
+    let text = address.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard var parts = URLComponents(string: text, encodingInvalidCharacters: false),
+      let scheme = parts.scheme?.lowercased(), ["http", "https"].contains(scheme),
+      let host = parts.host, !host.isEmpty, parts.user == nil, parts.password == nil,
+      parts.query == nil, parts.fragment == nil, ["", "/"].contains(parts.path),
+      !text.trimmingCharacters(in: CharacterSet(charactersIn: "/")).hasSuffix(":"),
+      (1...65535).contains(parts.port ?? 80)
+    else { throw ViewerError.invalidServer }
+    // Foundation omits a default port in Host. The viewer compares that header with Origin.
+    if parts.port == (scheme == "https" ? 443 : 80) { parts.port = nil }
+    parts.scheme = scheme
+    parts.host = host.lowercased()
+    parts.path = ""
+    guard let url = parts.url else { throw ViewerError.invalidServer }
+    self.url = url
+  }
+
+  func endpoint(_ path: String, _ parameters: [String: String?] = [:]) throws -> URL {
+    guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
+      throw ViewerError.invalidServer
+    }
+    parts.path = path
+    let items = parameters.compactMap { key, value in
+      value.map { URLQueryItem(name: key, value: $0) }
+    }
+    if !items.isEmpty {
+      parts.queryItems = items.sorted { $0.name < $1.name }
+      // The viewer decodes application/x-www-form-urlencoded queries.
+      parts.percentEncodedQuery = parts.percentEncodedQuery?.replacingOccurrences(
+        of: "+", with: "%2B")
+    }
+    guard let result = parts.url else { throw ViewerError.invalidRequest }
+    return result
+  }
+}
+
+/// The server can point to a bad query term, suggest dates or return both sides of an edit.
+public struct Problem: Decodable, Sendable, Equatable {
+  public let code: String
+  public let message: String
+  public let retry: Bool
+  public let at: [Int]?
+  public let suggest: Dates?
+  public let current: Value?
+  public let yours: Value?
+
+  public struct Dates: Decodable, Sendable, Equatable {
+    public let from, to: Date
+  }
+
+  public var needsFreshPage: Bool { code == "list_expired" || code == "other_search" }
+
+  enum CodingKeys: CodingKey { case code, message, retry, at, suggest, current, yours }
+
+  public init(from decoder: Decoder) throws {
+    let fields = try decoder.container(keyedBy: CodingKeys.self)
+    code = try fields.decode(String.self, forKey: .code)
+    message = try fields.decode(String.self, forKey: .message)
+    retry = try fields.decode(Bool.self, forKey: .retry)
+    at = try fields.decodeIfPresent([Int].self, forKey: .at)
+    suggest = try fields.decodeIfPresent(Dates.self, forKey: .suggest)
+    // Null means a removal. Absent means there was no comparison.
+    current = fields.contains(.current) ? try fields.decode(Value.self, forKey: .current) : nil
+    yours = fields.contains(.yours) ? try fields.decode(Value.self, forKey: .yours) : nil
+  }
+}
+
+public enum ViewerError: LocalizedError, Sendable, Equatable {
+  case invalidServer, invalidRequest, unexpectedReply, offline, timedOut, writeUnconfirmed
+  case network(URLError.Code)
+  case http(Int, Problem?)
+  case rangeNotSatisfiable(size: Int?)
+  case several([ItemRef])
+
+  public var errorDescription: String? {
+    switch self {
+    case .invalidServer:
+      "Enter the viewer’s HTTP or HTTPS address, including its port if needed. Leave out page paths and login details."
+    case .invalidRequest: "Check the item identifier, filter or byte range."
+    case .unexpectedReply:
+      "The viewer sent an unexpected reply. Check the server address and API version."
+    case .offline:
+      "Cannot reach the viewer. Check your Wi-Fi, local network permission and server address."
+    case .timedOut: "The viewer took too long. Try again or narrow the search."
+    case .writeUnconfirmed: "The change may have been saved. Check the history before trying again."
+    case .network(let code): URLError(code).localizedDescription
+    case .http(let status, let problem): problem?.message ?? "Viewer returned HTTP \(status)."
+    case .rangeNotSatisfiable: "That part of the audio no longer exists. Check the size again."
+    case .several: "Choose which recording to open."
+    }
+  }
+}
+
+/// Keep search terms and changes on the selected origin.
+private final class NoRedirects: NSObject, URLSessionTaskDelegate {
+  func urlSession(
+    _ session: URLSession, task: URLSessionTask,
+    willPerformHTTPRedirection response: HTTPURLResponse,
+    newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void
+  ) {
+    completionHandler(nil)
+  }
+}
+
+/// Cancellable, uncached requests. Callers decide when to retry and whether a write needs reconciliation.
+public struct Viewer: Sendable {
+  public let server: Server
+  typealias Transport = @Sendable (URLRequest) async throws -> (Data, URLResponse)
+  private let transport: Transport
+
+  public init(server: Server) {
+    let configuration = URLSessionConfiguration.ephemeral
+    configuration.timeoutIntervalForRequest = 12
+    configuration.timeoutIntervalForResource = 45
+    configuration.urlCache = nil
+    configuration.httpShouldSetCookies = false
+    configuration.urlCredentialStorage = nil
+    let session = URLSession(configuration: configuration)
+    self.init(server: server) { request in
+      try await session.data(for: request, delegate: NoRedirects())
+    }
+  }
+
+  init(server: Server, transport: @escaping Transport) {
+    self.server = server
+    self.transport = transport
+  }
+
+  /// Check the search database before accepting a new address.
+  public func checkConnection() async throws {
+    struct Ready: Decodable { let status: String }
+    let reply: Ready = try await json("/readyz")
+    guard reply.status == "ready" else { throw ViewerError.unexpectedReply }
+  }
+
+  static func decode<T: Decodable>(_ data: Data) throws -> T {
+    let decoder = JSONDecoder()
+    decoder.keyDecodingStrategy = .convertFromSnakeCase
+    decoder.dateDecodingStrategy = .custom { decoder in
+      let value = try decoder.singleValueContainer().decode(String.self)
+      if let date = try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(value) {
+        return date
+      }
+      return try Date.ISO8601FormatStyle().parse(value)
+    }
+    return try decoder.decode(T.self, from: data)
+  }
+
+  func json<T: Decodable>(_ path: String, _ query: [String: String?] = [:], body: Data? = nil)
+    async throws -> T
+  {
+    var request = URLRequest(url: try server.endpoint(path, query))
+    request.setValue("application/json", forHTTPHeaderField: "Accept")
+    if let body {
+      request.httpMethod = "POST"
+      request.httpBody = body
+      request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+      request.setValue(server.url.absoluteString, forHTTPHeaderField: "Origin")
+    }
+    let (data, _) = try await send(request)
+    do { return try Self.decode(data) } catch {
+      throw body == nil ? ViewerError.unexpectedReply : ViewerError.writeUnconfirmed
+    }
+  }
+
+  func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+    try Task.checkCancellation()
+    let data: Data
+    let response: URLResponse
+    do {
+      (data, response) = try await transport(request)
+      try Task.checkCancellation()
+    } catch {
+      if Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled
+      {
+        throw CancellationError()
+      }
+      if request.httpMethod == "POST" { throw ViewerError.writeUnconfirmed }
+      let code = (error as? URLError)?.code ?? .unknown
+      switch code {
+      case .timedOut: throw ViewerError.timedOut
+      case .notConnectedToInternet, .networkConnectionLost, .cannotFindHost, .cannotConnectToHost,
+        .dnsLookupFailed:
+        throw ViewerError.offline
+      default: throw ViewerError.network(code)
+      }
+    }
+    guard let http = response as? HTTPURLResponse else { throw ViewerError.unexpectedReply }
+    guard (200...299).contains(http.statusCode) else {
+      if http.statusCode == 416 {
+        let header = http.value(forHTTPHeaderField: "Content-Range") ?? ""
+        let size = header.hasPrefix("bytes */") ? Int(header.dropFirst(8)) : nil
+        throw ViewerError.rangeNotSatisfiable(size: size)
+      }
+      struct Envelope: Decodable { let error: Problem }
+      let problem: Envelope? = try? Self.decode(data)
+      throw ViewerError.http(http.statusCode, problem?.error)
+    }
+    return (data, http)
+  }
+}
