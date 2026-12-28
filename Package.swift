@@ -2,11 +2,11 @@
 import PackageDescription
 
 let package = Package(
-  name: "AirwavesKit",
+  name: "AirsweeperKit",
   platforms: [.iOS(.v17), .macOS(.v14)],
-  products: [.library(name: "AirwavesKit", targets: ["AirwavesKit"])],
+  products: [.library(name: "AirsweeperKit", targets: ["AirsweeperKit"])],
   targets: [
-    .target(name: "AirwavesKit"),
-    .testTarget(name: "AirwavesKitTests", dependencies: ["AirwavesKit"]),
+    .target(name: "AirsweeperKit"),
+    .testTarget(name: "AirsweeperKitTests", dependencies: ["AirsweeperKit"]),
   ]
 )

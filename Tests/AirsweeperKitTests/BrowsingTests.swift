@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 
-@testable import AirwavesKit
+@testable import AirsweeperKit
 
 #if canImport(FoundationNetworking)
   import FoundationNetworking

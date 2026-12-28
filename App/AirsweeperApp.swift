@@ -1,9 +1,9 @@
-import AirwavesKit
+import AirsweeperKit
 import Observation
 import SwiftUI
 
 @main
-struct AirwavesApp: App {
+struct AirsweeperApp: App {
   @AppStorage("viewer") private var address = ""
   @State private var player = CallPlayer()
 

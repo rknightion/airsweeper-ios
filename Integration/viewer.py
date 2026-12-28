@@ -89,7 +89,7 @@ def run(folder: Path, dsn: str) -> None:
             subprocess.run(
                 ["swift", "test", "--package-path", "Integration", "-Xswiftc", "-warnings-as-errors"],
                 cwd=Path(__file__).resolve().parent.parent,
-                env={**os.environ, "AIRWAVES_TEST_VIEWER": address, "AIRWAVES_SILENT": stalled},
+                env={**os.environ, "AIRSWEEPER_TEST_VIEWER": address, "AIRSWEEPER_SILENT": stalled},
                 timeout=180, check=True,
             )
 

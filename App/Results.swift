@@ -1,4 +1,4 @@
-import AirwavesKit
+import AirsweeperKit
 import SwiftUI
 
 struct ReadStatus<Output: Sendable>: View {
@@ -97,7 +97,7 @@ struct SearchRows: View {
   @State private var request = UUID()
   @State private var completed: UUID?
   @State private var more = false
-  @State private var arrivals: AirwavesKit.Count?
+  @State private var arrivals: AirsweeperKit.Count?
 
   var body: some View {
     List {
