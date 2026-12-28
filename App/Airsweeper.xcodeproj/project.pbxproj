@@ -6,10 +6,10 @@
     objects = {
 
 /* Begin PBXBuildFile section */
-        100000000000000000000001 /* AirwavesApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000001; };
+        100000000000000000000001 /* AirsweeperApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000001; };
         100000000000000000000002 /* Results.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000002; };
         100000000000000000000003 /* CallPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000003; };
-        100000000000000000000004 /* AirwavesKit in Frameworks */ = {isa = PBXBuildFile; productRef = 900000000000000000000002; };
+        100000000000000000000004 /* AirsweeperKit in Frameworks */ = {isa = PBXBuildFile; productRef = 900000000000000000000002; };
         100000000000000000000006 /* ItemView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000006; };
         100000000000000000000007 /* ConversationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000007; };
         100000000000000000000008 /* DayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000008; };
@@ -17,11 +17,11 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
-        200000000000000000000001 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AirwavesApp.swift; sourceTree = "<group>"; };
+        200000000000000000000001 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AirsweeperApp.swift; sourceTree = "<group>"; };
         200000000000000000000002 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Results.swift; sourceTree = "<group>"; };
         200000000000000000000003 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallPlayer.swift; sourceTree = "<group>"; };
         200000000000000000000004 = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
-        200000000000000000000005 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Airwaves.app; sourceTree = BUILT_PRODUCTS_DIR; };
+        200000000000000000000005 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Airsweeper.app; sourceTree = BUILT_PRODUCTS_DIR; };
         200000000000000000000006 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ItemView.swift; sourceTree = "<group>"; };
         200000000000000000000007 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConversationView.swift; sourceTree = "<group>"; };
         200000000000000000000008 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DayView.swift; sourceTree = "<group>"; };
@@ -72,15 +72,15 @@
             files = (100000000000000000000004,);
             runOnlyForDeploymentPostprocessing = 0;
         };
-        500000000000000000000001 /* Airwaves */ = {
+        500000000000000000000001 /* Airsweeper */ = {
             isa = PBXNativeTarget;
             buildConfigurationList = 800000000000000000000002;
             buildPhases = (400000000000000000000001, 400000000000000000000002,);
             buildRules = ();
             dependencies = ();
-            name = Airwaves;
+            name = Airsweeper;
             packageProductDependencies = (900000000000000000000002,);
-            productName = Airwaves;
+            productName = Airsweeper;
             productReference = 200000000000000000000005;
             productType = "com.apple.product-type.application";
         };
@@ -139,7 +139,7 @@
                 GENERATE_INFOPLIST_FILE = NO;
                 INFOPLIST_FILE = Info.plist;
                 MARKETING_VERSION = 0.1;
-                PRODUCT_BUNDLE_IDENTIFIER = example.airwaves.starter;
+                PRODUCT_BUNDLE_IDENTIFIER = example.airsweeper.starter;
                 PRODUCT_NAME = "$(TARGET_NAME)";
                 SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
                 TARGETED_DEVICE_FAMILY = 1;
@@ -154,7 +154,7 @@
                 GENERATE_INFOPLIST_FILE = NO;
                 INFOPLIST_FILE = Info.plist;
                 MARKETING_VERSION = 0.1;
-                PRODUCT_BUNDLE_IDENTIFIER = example.airwaves.starter;
+                PRODUCT_BUNDLE_IDENTIFIER = example.airsweeper.starter;
                 PRODUCT_NAME = "$(TARGET_NAME)";
                 SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
                 TARGETED_DEVICE_FAMILY = 1;
@@ -182,7 +182,7 @@
         900000000000000000000002 = {
             isa = XCSwiftPackageProductDependency;
             package = 900000000000000000000001;
-            productName = AirwavesKit;
+            productName = AirsweeperKit;
         };
     };
     rootObject = 600000000000000000000001;

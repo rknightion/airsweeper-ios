@@ -1,4 +1,4 @@
-import AirwavesKit
+import AirsweeperKit
 import SwiftUI
 
 struct AlertsView: View {

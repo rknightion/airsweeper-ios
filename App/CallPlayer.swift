@@ -1,5 +1,5 @@
 import AVFoundation
-import AirwavesKit
+import AirsweeperKit
 import Foundation
 import MediaPlayer
 import Observation
@@ -97,7 +97,7 @@ import Observation
     let item = AVPlayerItem(url: url)
     // Never put transcripts or radio identities on the Lock Screen.
     item.nowPlayingInfo = [
-      MPMediaItemPropertyTitle: "Radio call", MPMediaItemPropertyArtist: "Airwaves",
+      MPMediaItemPropertyTitle: "Radio call", MPMediaItemPropertyArtist: "Airsweeper",
     ]
     itemObservation = item.observe(\.status, options: [.new]) { [weak self] _, _ in
       Task { @MainActor in

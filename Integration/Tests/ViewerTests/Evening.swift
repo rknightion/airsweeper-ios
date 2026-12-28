@@ -1,9 +1,9 @@
-import AirwavesKit
+import AirsweeperKit
 import Foundation
 import Testing
 
 private func client() throws -> Viewer {
-  let address = try #require(ProcessInfo.processInfo.environment["AIRWAVES_TEST_VIEWER"])
+  let address = try #require(ProcessInfo.processInfo.environment["AIRSWEEPER_TEST_VIEWER"])
   let server = try Server(address)
   // This suite writes changes. The Python fixture alone selects the disposable server.
   let host = try #require(server.url.host)
@@ -13,7 +13,7 @@ private func client() throws -> Viewer {
 }
 
 @Test func stalledConnection() async throws {
-  let address = try #require(ProcessInfo.processInfo.environment["AIRWAVES_SILENT"])
+  let address = try #require(ProcessInfo.processInfo.environment["AIRSWEEPER_SILENT"])
   let viewer = Viewer(server: try Server(address))
   let started = ContinuousClock.now
   await #expect(throws: ViewerError.timedOut) { try await viewer.checkConnection() }
