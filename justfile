@@ -40,3 +40,8 @@ check: fmt-check lint test
 [group('check')]
 test-viewer source:
     runner="$PWD/Integration/viewer.py"; cd "{{ source }}"; uv run --locked --extra search python "$runner"
+
+# Build the iPhone app for the simulator, without signing. Needs a Mac with Xcode
+[group('check')]
+build-app:
+    xcodebuild build -project App/Airwaves.xcodeproj -scheme Airwaves -configuration Debug -destination "generic/platform=iOS Simulator" -derivedDataPath .build/app CODE_SIGNING_ALLOWED=NO
