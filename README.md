@@ -1,6 +1,6 @@
 # Airwaves
 
-Airwaves is a small iPhone client for the viewer on your home network. Search for a word, open a result or choose a stored call to play. Saved keeps links on the phone, even when the viewer is read-only.
+Airwaves is a small iPhone client for the viewer on your home network. Filter a search, listen to conversations and follow links from daily summaries and alerts. Saved keeps links on the phone, even when the viewer is read-only.
 
 **The package has been compiled and tested on Linux. The iPhone app has never been compiled or run.** Its Swift syntax and property lists have been checked. The first thing to do is build it in Xcode and check playback on a phone.
 
@@ -14,9 +14,19 @@ Airwaves is a small iPhone client for the viewer on your home network. Search fo
 
 Use a trusted network. There is no login. Prefer HTTPS. For local HTTP try an unqualified name or a name ending in `.local`. The app declares local network access and leaves general transport security enabled. A numeric address may need a specific transport security exception. Keep deployment settings and received data out of Git.
 
+## Find and listen
+
+Search accepts viewer queries as well as plain words. Apply **Filters** to narrow a search. The date controls use the phone's time zone. The start is included and the end is excluded. A new matches button offers to refresh the visible list when the viewer loads more items.
+
+In **Calls**, choose individual calls or conversations. Open a conversation to see the selected call in context. **Play conversation** loads the rest of the group and plays available calls in order. It skips encrypted calls and duplicate receptions. Open a call to choose cleaned audio where available. Use the player below the tabs to pause, continue, skip or stop. The Lock Screen title should be “Radio call”.
+
+**Day** starts with the latest recording day. The viewer sets the London day boundaries, including clock changes. Choose another date or look for words in that day's calls. **Alerts** shows the shared inbox. Its badge counts unread summaries. Opening an example leaves it unread. Manage rules and mark alerts seen in the viewer.
+
+**Saved** keeps local links separate from viewer favourites. Known moves update automatically. If there are several matches, open a recording and save that item to keep its own link. A missing item stays in Saved until you remove it. Use the gear in Saved to change the server. Changing servers stops playback.
+
 ## Code and tests
 
-`Sources/AirwavesKit` is a Foundation client with no external package dependencies. `App` owns SwiftUI, Observation, local links and the single background player. The app uses the read paths only. Links are scoped to the server. The app saves the address, key, recording, type and save time in preferences. It does not archive messages, transcripts or audio.
+`Sources/AirwavesKit` uses Foundation and Observation with no external package dependencies. `App` owns SwiftUI, preferences and the single background player. The app uses the read paths only. Links are scoped to the server. The app saves the address, key, recording, type and save time in preferences. It does not archive messages, transcripts or audio.
 
 From the repository root with Swift 6.4 and just installed, run the following.
 
@@ -28,7 +38,7 @@ just test-viewer /path/to/airsweeper
 
 The first check builds the library, runs Swift Testing against invented replies, checks formatting and parses the app sources. You can also run `swift test` for the package alone.
 
-The separate integration check needs a viewer checkout with its test support, uv, Docker and FFmpeg. Run it on Linux. It starts the real viewer with a disposable ParadeDB, the viewer's invented evening and a generated tone. It writes, conflicts, undoes and redoes edits in that database. A second local socket never sends a reply so the client has to time out. No running viewer, network address or credentials are needed.
+The separate integration check needs a viewer checkout with its test support, uv, Docker and FFmpeg. Run it on Linux. It starts the real viewer with a disposable ParadeDB, the viewer's invented evening and a generated tone. The fixture sets up an alert before a late import. The tests check that the shared inbox stays unread. They also write, replay, conflict, undo and redo edits in that database. A second local socket never sends a reply so the client has to time out. No running viewer, network address or credentials are needed.
 
 ## Using the client
 
@@ -51,17 +61,16 @@ func firstPlayableCandidate(at address: String) async throws -> ItemRef? {
 }
 ```
 
-Use `Search(filter: page.filter)` to count a message list with its implicit restrictions. Keep the first marker to count arrivals. Send each cursor back with exactly the same query, even after an empty page. Counts have their own cursor. Devices return `next` to pass as `after`. If a list expires or belongs to a different search, start a new list. Keep both parts of `ItemRef` and use the returned id if an item moves.
+Use `Search(filter: page.filter)` to count a message list with its implicit restrictions. Keep the first marker to count arrivals. Send each cursor back with exactly the same query, even after an empty page. Counts have their own cursor. Use `after` for every paged list, including devices. If a list expires or belongs to a different search, start a new list. Keep both parts of `ItemRef` and use the returned id if an item moves.
 
-Check `audioState` before giving `audioURL` to a player. For a download, keep the quoted ETag. Pass it as `ifRange` with the next byte range. Append only at the expected offset. A nil response range replaces the file. On HTTP 416 check the size again.
+Check `audioState` before giving `audioURL` to a player. For a download, keep the chosen copy's quoted `etag` and verify the actual range reply. Pass it as `ifRange` with the next byte range. Append only at the expected offset. A nil response range replaces the file. On HTTP 416 check the size again.
 
 For a note, read `edits` and check `writable`. Pass the displayed note as `was`. On HTTP 409 with `changed_meanwhile`, show both `current` and `yours`, including explicit nulls. If undo or redo returns a job, check its state and then read the change for held items.
 
-Reads have a 12 second inactivity timeout and a 45 second resource budget. The app keeps loaded rows during a failed refresh. Try a read again after a delay when the server permits it. The client never deliberately replays a write. After a lost reply or cancellation, check history before repeating a change.
+Reads have a 12 second inactivity timeout and a 45 second resource budget. The app keeps loaded rows during a failed refresh. Try a read again after a delay when the server permits it. The client never deliberately replays a write. For safe retries, create a fresh UUID and keep it with the request before calling `save`, `undo` or `redo`. Pass it as `idempotencyKey`. Within 24 hours, resend only the same request with that key. Using a different operation or body returns a conflict. Without a saved key, or after the window expires, check history first.
 
 ## What to do next
 
 - Build and sign the app. Check VoiceOver, the largest Dynamic Type sizes and both appearances. Test a denied network permission, interrupted playback, headphones disconnecting and a change of server.
-- Add a conversation screen using `conversations` and `conversation`. The current Calls tab shows individual calls. The detail screen shows a selection of the viewer's fields.
 - Decide whether Saved should sync with viewer favourites. Add a note editor with a conflict screen before enabling writes. The package covers individual edits and history. Bulk editing, jobs beyond status checks, live radio and general offline downloads are outside this starter.
 - Add an app icon and review privacy declarations and backup settings before distribution.

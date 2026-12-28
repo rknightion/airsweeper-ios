@@ -130,8 +130,9 @@ extension Viewer {
   }
 
   /// On HTTP 409 inspect the problem's current and yours before offering to save again.
-  public func save(_ edit: Edit) async throws -> Change {
-    try await json("/api/v1/changes", body: JSONEncoder().encode(edit))
+  public func save(_ edit: Edit, idempotencyKey: UUID = UUID()) async throws -> Change {
+    try await json(
+      "/api/v1/changes", body: JSONEncoder().encode(edit), idempotencyKey: idempotencyKey)
   }
 
   public func history(after: UUID? = nil) async throws -> History {
@@ -144,12 +145,16 @@ extension Viewer {
       ["skip": String(skip), "failure_skip": String(failureSkip)])
   }
 
-  public func undo(_ id: UUID) async throws -> ChangeResult {
-    try await json("/api/v1/changes/\(id.uuidString.lowercased())/undo", body: Data("{}".utf8))
+  public func undo(_ id: UUID, idempotencyKey: UUID = UUID()) async throws -> ChangeResult {
+    try await json(
+      "/api/v1/changes/\(id.uuidString.lowercased())/undo", body: Data("{}".utf8),
+      idempotencyKey: idempotencyKey)
   }
 
-  public func redo(_ id: UUID) async throws -> ChangeResult {
-    try await json("/api/v1/changes/\(id.uuidString.lowercased())/redo", body: Data("{}".utf8))
+  public func redo(_ id: UUID, idempotencyKey: UUID = UUID()) async throws -> ChangeResult {
+    try await json(
+      "/api/v1/changes/\(id.uuidString.lowercased())/redo", body: Data("{}".utf8),
+      idempotencyKey: idempotencyKey)
   }
 
   public func job(_ id: UUID) async throws -> Job {

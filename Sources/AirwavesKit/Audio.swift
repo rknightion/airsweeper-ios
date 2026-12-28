@@ -12,6 +12,7 @@ public struct AudioState: Decodable, Sendable {
   public struct Copy: Decodable, Sendable {
     public let state: String
     public let bytes: Int?
+    public let etag: String?
     public let checked, retry: Bool?
     public let message: String?
     public var available: Bool { state == "available" }
@@ -94,5 +95,32 @@ extension Viewer {
     guard header == "bytes \(span.lowerBound)-\(span.upperBound)/\(size)", data.count == span.count
     else { throw ViewerError.unexpectedReply }
     return AudioBytes(data: data, etag: etag, size: size, range: span)
+  }
+}
+
+/// A finite snapshot of the selected calls. Recheck each copy before starting a stream.
+public struct Playback: Sendable {
+  public struct Track: Sendable {
+    public let id: ItemRef
+    public let url: URL
+    public let index: Int
+  }
+  public let items: [ItemRef]
+  public let copy: AudioCopy
+
+  public init(_ items: [ItemRef], copy: AudioCopy = .original) {
+    self.items = items
+    self.copy = copy
+  }
+
+  public func next(from index: Int, using viewer: Viewer) async throws -> Track? {
+    guard items.indices.contains(index) else { return nil }
+    for i in index..<items.count {
+      let state = try await viewer.audioState(items[i])
+      if state[copy].available {
+        return Track(id: items[i], url: try viewer.audioURL(items[i], copy: copy), index: i)
+      }
+    }
+    return nil
   }
 }

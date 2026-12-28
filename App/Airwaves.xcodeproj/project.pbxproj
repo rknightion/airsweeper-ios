@@ -10,6 +10,10 @@
         100000000000000000000002 /* Results.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000002; };
         100000000000000000000003 /* CallPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000003; };
         100000000000000000000004 /* AirwavesKit in Frameworks */ = {isa = PBXBuildFile; productRef = 900000000000000000000002; };
+        100000000000000000000006 /* ItemView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000006; };
+        100000000000000000000007 /* ConversationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000007; };
+        100000000000000000000008 /* DayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000008; };
+        100000000000000000000009 /* AlertsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000009; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -18,6 +22,10 @@
         200000000000000000000003 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallPlayer.swift; sourceTree = "<group>"; };
         200000000000000000000004 = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
         200000000000000000000005 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Airwaves.app; sourceTree = BUILT_PRODUCTS_DIR; };
+        200000000000000000000006 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ItemView.swift; sourceTree = "<group>"; };
+        200000000000000000000007 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConversationView.swift; sourceTree = "<group>"; };
+        200000000000000000000008 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DayView.swift; sourceTree = "<group>"; };
+        200000000000000000000009 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlertsView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -27,6 +35,10 @@
                 200000000000000000000001,
                 200000000000000000000002,
                 200000000000000000000003,
+                200000000000000000000006,
+                200000000000000000000007,
+                200000000000000000000008,
+                200000000000000000000009,
                 200000000000000000000004,
                 300000000000000000000002,
             );
@@ -46,6 +58,10 @@
             files = (
                 100000000000000000000001,
                 100000000000000000000002,
+                100000000000000000000006,
+                100000000000000000000007,
+                100000000000000000000008,
+                100000000000000000000009,
                 100000000000000000000003,
             );
             runOnlyForDeploymentPostprocessing = 0;

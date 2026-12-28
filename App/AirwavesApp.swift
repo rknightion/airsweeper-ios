@@ -73,6 +73,8 @@ private struct SettingsView: View {
 private struct LibraryView: View {
   @Binding var address: String
   @State private var library: Library
+  @State private var unread = 0
+  @Environment(\.scenePhase) private var phase
   @Environment(CallPlayer.self) private var player
 
   init(server: Server, address: Binding<String>) {
@@ -84,38 +86,42 @@ private struct LibraryView: View {
     TabView {
       Results(calls: false).tabItem { Label("Search", systemImage: "magnifyingglass") }
       Results(calls: true).tabItem { Label("Calls", systemImage: "waveform") }
+      NavigationStack { DayView() }.tabItem { Label("Day", systemImage: "calendar") }
+      NavigationStack { AlertsView(unread: $unread) }.tabItem {
+        Label("Alerts", systemImage: "bell")
+      }
+      .badge(unread)
       NavigationStack {
-        List {
-          ForEach(library.saved) { bookmark in
+        SavedView()
+          .toolbar {
             NavigationLink {
-              ItemView(id: bookmark.id)
+              SettingsView(address: $address)
             } label: {
-              VStack(alignment: .leading) {
-                Text(bookmark.type)
-                Text(bookmark.savedAt.formatted()).foregroundStyle(.secondary)
-              }
+              Label("Server settings", systemImage: "gear")
             }
           }
-          .onDelete { library.remove($0) }
+      }.tabItem { Label("Saved", systemImage: "bookmark") }
+    }
+    .task(id: phase) {
+      guard phase == .active else { return }
+      while !Task.isCancelled {
+        if let count = try? await library.viewer.unreadAlerts(), !Task.isCancelled {
+          unread = count
         }
-        .overlay {
-          if library.saved.isEmpty {
-            ContentUnavailableView(
-              "No saved items", systemImage: "bookmark",
-              description: Text("Open an item and choose Save. Links stay on this device."))
-          }
-        }
-        .navigationTitle("Saved")
+        do { try await Task.sleep(for: .seconds(60)) } catch { return }
       }
-      .tabItem { Label("Saved", systemImage: "bookmark") }
-      NavigationStack { SettingsView(address: $address) }
-        .tabItem { Label("Server", systemImage: "gear") }
     }
     .environment(library)
     .safeAreaInset(edge: .bottom) {
-      if player.hasItem {
+      if player.hasItem || player.preparing {
         HStack {
-          Text(player.waiting ? "Buffering call" : "Call")
+          if player.preparing || player.waiting {
+            Text("Buffering")
+          } else if player.total > 1 {
+            Text("Call \(player.index + 1) of \(player.total)")
+          } else {
+            Text("Call")
+          }
           Spacer()
           Button {
             player.toggle()
@@ -123,6 +129,10 @@ private struct LibraryView: View {
             Label(
               player.paused ? "Play" : "Pause",
               systemImage: player.paused ? "play.fill" : "pause.fill")
+          }
+          .disabled(player.preparing)
+          if player.canAdvance {
+            Button("Next call", systemImage: "forward.end.fill") { player.advance() }
           }
           Button {
             player.stop()
@@ -153,12 +163,6 @@ private struct LibraryView: View {
 
 /// Store references per server. Reopen the current item to honour moves and redactions.
 @MainActor @Observable final class Library {
-  struct Bookmark: Codable, Identifiable {
-    let id: ItemRef
-    let type: String
-    let savedAt: Date
-  }
-
   let viewer: Viewer
   private let key: String
   private(set) var saved: [Bookmark] {
@@ -172,6 +176,10 @@ private struct LibraryView: View {
     saved = (try? JSONDecoder().decode([Bookmark].self, from: data)) ?? []
   }
 
+  func update(_ moves: [ItemRef: ItemRef]) {
+    if !moves.isEmpty { saved = Bookmark.updated(saved, moves: moves) }
+  }
+
   func remove(_ offsets: IndexSet) { saved.remove(atOffsets: offsets) }
 
   func toggle(_ item: Item, opened: ItemRef) {
@@ -180,5 +188,62 @@ private struct LibraryView: View {
     } else {
       saved.insert(Bookmark(id: item.id, type: item.type, savedAt: Date()), at: 0)
     }
+  }
+}
+
+private struct SavedView: View {
+  @Environment(Library.self) private var library
+  @State private var state = ReadState<[ItemRef: LinkStatus]>()
+  @State private var retry = UUID()
+
+  var body: some View {
+    List {
+      if !library.saved.isEmpty {
+        ReadStatus(state: state) { retry = UUID() }
+        ForEach(library.saved) { bookmark in
+          let status = state.value?[bookmark.id]
+          NavigationLink {
+            if case .ambiguous(let choices, let more) = status {
+              List {
+                Text("Choose a recording to open. Save the chosen item to keep its own link.")
+                if more { Text("Only the first 20 recordings are shown.") }
+                RecordingChoices(choices: choices)
+              }.navigationTitle("Choose recording")
+            } else {
+              ItemView(id: bookmark.id)
+            }
+          } label: {
+            VStack(alignment: .leading) {
+              Text(bookmark.type).font(.headline)
+              Text(bookmark.savedAt.formatted()).foregroundStyle(.secondary)
+              if case .gone = status { Text("Missing from the viewer. Link kept.") }
+              if case .ambiguous = status { Text("Several recordings") }
+            }.accessibilityElement(children: .combine)
+          }
+        }.onDelete { library.remove($0) }
+      } else {
+        ContentUnavailableView(
+          "No saved items", systemImage: "bookmark",
+          description: Text("Choose Save on an item. Links stay on this device."))
+      }
+    }
+    .navigationTitle("Saved")
+    .toolbar { Button("Refresh saved links", systemImage: "arrow.clockwise") { retry = UUID() } }
+    .task(id: retry) { await resolve() }
+    .onChange(of: library.saved.map(\.id)) { retry = UUID() }
+  }
+
+  private func resolve() async {
+    let ids = library.saved.map(\.id)
+    await state.load {
+      let results = try await library.viewer.resolve(ids)
+      return Dictionary(zip(ids, results), uniquingKeysWith: { first, _ in first })
+    }
+    guard !Task.isCancelled, state.error == nil, let results = state.value else { return }
+    library.update(
+      results.compactMapValues { status in
+        if case .moved(let new) = status { return new }
+        return nil
+      })
   }
 }

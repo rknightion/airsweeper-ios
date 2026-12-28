@@ -82,6 +82,7 @@ public enum ViewerError: LocalizedError, Sendable, Equatable {
   case http(Int, Problem?)
   case rangeNotSatisfiable(size: Int?)
   case several([ItemRef])
+  case conversationChanged
 
   public var errorDescription: String? {
     switch self {
@@ -97,6 +98,7 @@ public enum ViewerError: LocalizedError, Sendable, Equatable {
     case .network(let code): URLError(code).localizedDescription
     case .http(let status, let problem): problem?.message ?? "Viewer returned HTTP \(status)."
     case .rangeNotSatisfiable: "That part of the audio no longer exists. Check the size again."
+    case .conversationChanged: "The viewer regrouped these calls. Reload the conversation."
     case .several: "Choose which recording to open."
     }
   }
@@ -157,7 +159,9 @@ public struct Viewer: Sendable {
     return try decoder.decode(T.self, from: data)
   }
 
-  func json<T: Decodable>(_ path: String, _ query: [String: String?] = [:], body: Data? = nil)
+  func json<T: Decodable>(
+    _ path: String, _ query: [String: String?] = [:], body: Data? = nil, idempotencyKey: UUID? = nil
+  )
     async throws -> T
   {
     var request = URLRequest(url: try server.endpoint(path, query))
@@ -165,16 +169,17 @@ public struct Viewer: Sendable {
     if let body {
       request.httpMethod = "POST"
       request.httpBody = body
+      request.setValue(idempotencyKey?.uuidString, forHTTPHeaderField: "Idempotency-Key")
       request.setValue("application/json", forHTTPHeaderField: "Content-Type")
       request.setValue(server.url.absoluteString, forHTTPHeaderField: "Origin")
     }
-    let (data, _) = try await send(request)
+    let (data, _) = try await send(request, editing: idempotencyKey != nil)
     do { return try Self.decode(data) } catch {
-      throw body == nil ? ViewerError.unexpectedReply : ViewerError.writeUnconfirmed
+      throw idempotencyKey == nil ? ViewerError.unexpectedReply : ViewerError.writeUnconfirmed
     }
   }
 
-  func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+  func send(_ request: URLRequest, editing: Bool = false) async throws -> (Data, HTTPURLResponse) {
     try Task.checkCancellation()
     let data: Data
     let response: URLResponse
@@ -186,7 +191,7 @@ public struct Viewer: Sendable {
       {
         throw CancellationError()
       }
-      if request.httpMethod == "POST" { throw ViewerError.writeUnconfirmed }
+      if editing { throw ViewerError.writeUnconfirmed }
       let code = (error as? URLError)?.code ?? .unknown
       switch code {
       case .timedOut: throw ViewerError.timedOut

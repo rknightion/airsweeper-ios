@@ -45,6 +45,7 @@ public struct Hit: Located, Decodable {
   public let seconds, snrDb: Double?
   public let encrypted: Bool
   public let checked: Check
+  public let sound: Bool?
   public let text, receiver, frameType, textState, payloadState: String?
   public let tags: [String]
   public let identities: [Identity]
@@ -55,6 +56,7 @@ public struct Part: Decodable, Sendable {
   public let label, name: String
   public let value: Value?
   public let hidden, unit, says, find: String?
+  public let `as`: String?
   public let parts: [Part]?
 }
 
@@ -68,6 +70,23 @@ public struct Item: Located, Decodable {
   public let identities: [Identity]
   public let heard, call, readings, signal, fields, source: [Part]
   public let corrections: [Correction]
+  public let position, setup: [Part]
+  public let runs: [[Part]]
+  public let raw: String?
+  public let checks: Checks
+  public let copies: [Copy]
+
+  public struct Checks: Decodable, Sendable {
+    public let payload, corrected, certainty, other: [Part]
+  }
+
+  public struct Copy: Located, Decodable {
+    public let key, recording: String
+    public let freqHz: Int
+    public let snrDb: Double?
+    public let tags: [String]
+    public let note, favourite: Bool
+  }
 
   public struct TextPart: Decodable, Sendable {
     public let part: String
@@ -104,12 +123,17 @@ public struct ConversationCard: Located, Decodable {
   public let to: Identity?
   public let firstWords: String?
   public let members: [ItemRef]
+  public let tags: [String]
+  public let moreSpeakers: Int
+  public let found: Match?
+  public struct Match: Decodable, Sendable { public let text: String }
 }
 
 public struct Conversation: Decodable, Sendable {
   public let kind: Kind
   public let key, recording: String
   public let calls: [Call]
+  public let from, to: Date?
   public let earlier, later, copies, total: Int?
   public let start, end: Date?
   public let grouping: Grouping?

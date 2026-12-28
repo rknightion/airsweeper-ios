@@ -47,6 +47,7 @@ import Testing
 @Test func removalConflict() async throws {
   let viewer = Viewer(server: try Server(origin + "/")) { request in
     #expect(request.httpMethod == "POST")
+    #expect(request.value(forHTTPHeaderField: "Idempotency-Key") != nil)
     #expect(request.value(forHTTPHeaderField: "Origin") == origin)
     #expect(request.value(forHTTPHeaderField: "Content-Type") == "application/json")
     let body = try #require(request.httpBody)

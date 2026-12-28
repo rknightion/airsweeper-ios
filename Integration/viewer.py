@@ -2,6 +2,7 @@
 
 import asyncio
 import ipaddress
+import json
 import os
 import socket
 import subprocess
@@ -9,6 +10,7 @@ import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.parse import urlsplit
+from urllib.request import Request, urlopen
 
 # just test-viewer runs this in the supplied viewer source tree.
 sys.path.insert(0, str(Path.cwd()))
@@ -16,6 +18,7 @@ sys.path.insert(0, str(Path.cwd()))
 from airsweeper import listen_conversations
 from airsweeper.viewer import migrate, refresh
 from airsweeper.viewer.db import Database
+from airsweeper.viewer.refresh import day
 from tests.viewer import data
 from tests.viewer.data import servers
 
@@ -27,13 +30,16 @@ async def index(dsn: str) -> None:
         async with asyncio.timeout(90):
             while not await refresh.refresh(database, 60):
                 await asyncio.sleep(0.2)
+            await day.regroup(database)
+            while await day.publish(database):
+                pass
     finally:
         await database.close()
 
 
 def run(folder: Path, dsn: str) -> None:
     with servers.connect(dsn) as pg:
-        data.fill(pg, folder)
+        data.fill(pg, folder, late=False)
         pg.execute("SET search_path=radio,public")
         with pg.transaction():
             listen_conversations.rebuild(pg, replica=True)
@@ -56,6 +62,22 @@ def run(folder: Path, dsn: str) -> None:
 
     asyncio.run(index(dsn))
     roots = f"[viewer.roots.audio]\nprefix = '{data.AUDIO}'\nfolder = '{audio}'\n"
+    with servers.viewer(folder, reader, roots, edit=dsn) as address:
+        if not ipaddress.ip_address(urlsplit(address).hostname).is_loopback:
+            raise ValueError("The test viewer must be local")
+        # Only the fixture creates a rule. Bring in the late recording afterwards.
+        draft = {"name": "Late arrivals", "when": "word", "word": "late"}
+        for action in ("preview", "save"):
+            request = Request(
+                address + "api/v1/alerts/" + action, data=json.dumps(draft).encode(),
+                headers={"Content-Type": "application/json", "Origin": address.rstrip("/")},
+            )
+            with urlopen(request, timeout=15) as response:
+                if action == "preview":
+                    draft["token"] = json.load(response)["token"]
+    with servers.connect(dsn) as pg:
+        data.fill(pg, folder, late=True)
+    asyncio.run(index(dsn))
     with servers.viewer(folder, reader, roots, edit=dsn) as address:
         if not ipaddress.ip_address(urlsplit(address).hostname).is_loopback:
             raise ValueError("The test viewer must be local")

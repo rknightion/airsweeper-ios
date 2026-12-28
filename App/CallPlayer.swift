@@ -1,4 +1,5 @@
 import AVFoundation
+import AirwavesKit
 import Foundation
 import MediaPlayer
 import Observation
@@ -15,6 +16,14 @@ import Observation
   private(set) var waiting = false
   private(set) var hasItem = false
   var error: String?
+  private var preparation: Task<Void, Never>?
+  private var playlist: Playback?
+  private var viewer: Viewer?
+  private(set) var current: ItemRef?
+  private(set) var index = 0
+  var preparing: Bool { preparation != nil }
+  var total: Int { playlist?.items.count ?? 0 }
+  var canAdvance: Bool { index + 1 < total }
 
   init() {
     session = MPNowPlayingSession(players: [player])
@@ -45,9 +54,46 @@ import Observation
     }
   }
 
-  func start(_ url: URL) {
+  func start(_ list: Playback, using viewer: Viewer) {
     stop()
+    error = nil
+    self.viewer = viewer
+    playlist = list
+    prepare(0)
+  }
+
+  func advance() {
+    if canAdvance { prepare(index + 1) } else { stop() }
+  }
+
+  private func prepare(_ position: Int) {
+    guard let viewer, let playlist else { return }
+    clearItem()
+    index = position
     let token = generation
+    preparation = Task { [weak self] in
+      do {
+        let next = try await playlist.next(from: position, using: viewer)
+        guard let self, self.generation == token else { return }
+        self.preparation = nil
+        guard let next else {
+          self.stop()
+          self.error = "No more audio is available. Refresh the calls and try again."
+          return
+        }
+        self.current = next.id
+        self.index = next.index
+        self.play(next.url, token: token)
+      } catch is CancellationError {
+      } catch {
+        guard let self, self.generation == token else { return }
+        self.stop()
+        self.error = error.localizedDescription
+      }
+    }
+  }
+
+  private func play(_ url: URL, token: UUID) {
     let item = AVPlayerItem(url: url)
     // Never put transcripts or radio identities on the Lock Screen.
     item.nowPlayingInfo = [
@@ -70,7 +116,7 @@ import Observation
       ) { [weak self] _ in
         Task { @MainActor in
           guard let self, self.generation == token else { return }
-          if failed { self.fail() } else { self.stop() }
+          if failed { self.fail() } else { self.advance() }
         }
       }
       observers.append(observer)
@@ -102,15 +148,24 @@ import Observation
     error = "Could not play this call. Check the viewer connection and try again."
   }
 
-  func stop() {
+  private func clearItem() {
     generation = UUID()
+    preparation?.cancel()
+    preparation = nil
+    current = nil
     itemObservation = nil
     for observer in observers { NotificationCenter.default.removeObserver(observer) }
     observers = []
-    guard hasItem else { return }
     player.pause()
     player.replaceCurrentItem(with: nil)
     hasItem = false
+  }
+
+  func stop() {
+    guard playlist != nil else { return }
+    clearItem()
+    playlist = nil
+    viewer = nil
     try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
   }
 }

@@ -2,7 +2,14 @@ import Foundation
 
 public struct Devices: Decodable, Sendable {
   public let devices: [Device]
-  public let next: String?
+  private let cursor, legacy: String?
+  public var after: String? { cursor ?? legacy }
+  public var next: String? { after }
+  enum CodingKeys: String, CodingKey {
+    case devices, recent, series, moreSeries
+    case cursor = "after"
+    case legacy = "next"
+  }
   public let recent: [Reception]
   public let series: [Series]
   public let moreSeries: Bool
@@ -44,7 +51,7 @@ public struct Devices: Decodable, Sendable {
 public enum DeviceTab: String, Sendable { case sensors, meters }
 
 extension Viewer {
-  /// Pass the last reply's next as after. Select a device by its public id to get readings.
+  /// Pass the last reply’s after unchanged. Select a device by its public id to get readings.
   public func devices(
     _ tab: DeviceTab = .sensors, device: String? = nil, name: String? = nil,
     unit: String? = nil, from: Date? = nil, to: Date? = nil, after: String? = nil
