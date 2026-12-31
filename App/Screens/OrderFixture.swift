@@ -16,13 +16,6 @@
           "matching_seconds":4.25,"sound":true,"speakers":[{"value":"Example A"},{"value":"Example B"}],
           "members":[],"more_speakers":0,"transcribed":2,"first_words":"Example conversation"
           """
-      } else if ListLifecycleFixture.scenario == "screens" {
-        // Keep the single call compact at maximum Dynamic Type. The order tests' speaker
-        // and transcript examples need not expand the list during a count snapshot.
-        row = """
-          "t":"2025-01-02T12:00:00Z","kind":"call","checked":"none",
-          "identities":[],"transcript":"done","text":"Hi"
-          """
       } else {
         row = """
           "t":"2025-01-02T12:00:00Z","kind":"call","checked":"none",

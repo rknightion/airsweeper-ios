@@ -36,6 +36,18 @@
       let reply: String
       var status = 200
       switch url.path {
+      case "/api/v1/search" where scenario == "screens":
+        // Keep the call compact at maximum Dynamic Type, but let the normal fixture
+        // validate the order and supply the filter, sort and snapshot marker.
+        let data = Data(try ViewerFixture.orderReply(url).utf8)
+        guard var page = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+          let items = page["items"] as? [[String: Any]], items.count == 1,
+          var call = items.first, call["kind"] as? String == "call"
+        else { throw ViewerError.unexpectedReply }
+        call["identities"] = []
+        call["text"] = "Hi"
+        page["items"] = [call]
+        reply = String(decoding: try JSONSerialization.data(withJSONObject: page), as: UTF8.self)
       case "/api/v1/search" where scenario == "position":
         if after == nil {
           firstPages += 1
