@@ -24,7 +24,10 @@ struct FilteredPositionMapLink: View {
     NavigationLink {
       PositionMapView(source: .results(query))
     } label: {
-      Label("Map results", systemImage: "map")
+      Text("Map results")
+        .font(.body)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 4)
     }
     .accessibilityIdentifier("filtered-position-map")
   }
