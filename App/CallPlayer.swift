@@ -49,6 +49,7 @@ import Observation
   private var details: Task<Void, Never>?
   private var slots: [Slot] = []
   private var playlist: Playback?
+  private var offline: [OfflineFile] = []
   private var viewer: Viewer?
   private var history: ListeningHistory?
   private var channel: (@MainActor @Sendable (ItemRef) -> Int?)?
@@ -131,6 +132,19 @@ import Observation
     if fromFeed { requestTail() } else { load(position) }
   }
 
+  /// No viewer is retained: neither a state probe nor transcript or feed requests
+  /// can run while the queue is playing the selected local copies.
+  func startOffline(_ files: [OfflineFile], history: ListeningHistory) {
+    stop()
+    error = nil
+    offline = files.filter { $0.url?.isFileURL == true }
+    guard !offline.isEmpty else { return }
+    self.history = history
+    playlist = Playback(offline.map(\.id))
+    transport.play()
+    load(0)
+  }
+
   func skipChannel() {
     guard let history, let currentChannel else { return }
     history.skip(currentChannel)
@@ -195,6 +209,17 @@ import Observation
   }
 
   private func prepare(_ position: Int, backwards: Bool = false) {
+    if !offline.isEmpty {
+      guard offline.indices.contains(position),
+        let track = offline[position].track(index: position),
+        let source = try? PlaybackSource(localURL: track.url)
+      else {
+        finishQueue(failed: true)
+        return
+      }
+      enqueue(Slot(track, source: source, history: history))
+      return
+    }
     guard let viewer, let playlist else { return }
     let eligibility = PlaybackEligibility(
       viewer: viewer, history: honoursChannelSkips ? history : nil, channel: channel)
@@ -449,6 +474,7 @@ import Observation
     tailFailed = false
     clearQueue()
     playlist = nil
+    offline = []
     viewer = nil
     history = nil
     channel = nil

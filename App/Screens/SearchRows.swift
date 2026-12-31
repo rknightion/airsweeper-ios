@@ -58,6 +58,13 @@ struct SearchRows: View {
           if page.indexing { Text("The viewer is still indexing. Refresh for the latest results.") }
           ForEach(page.notes.indices, id: \.self) { index in Text(page.notes[index]) }
           ListListeningControls(page: page, unheardOnly: $unheardOnly)
+          let first = DownloadRequest.firstCalls(rows)
+          if !first.isEmpty {
+            DownloadLink(
+              title: first.count == 1
+                ? "Download first call" : "Download first \(first.count) calls",
+              request: .calls(first))
+          }
           if unheardOnly && rows.isEmpty && !page.rows.isEmpty && page.after == nil
             && !page.indexing
           {

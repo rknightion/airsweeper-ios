@@ -164,6 +164,19 @@ public struct Playback: Sendable {
   }
 }
 
+extension OfflineFile {
+  public func track(index: Int) -> Playback.Track? {
+    guard let url, url.isFileURL else { return nil }
+    let original = AudioState.Copy(
+      state: "available", bytes: bytes, etag: nil, checked: nil, retry: nil, message: nil)
+    let absent = AudioState.Copy(
+      state: "missing", bytes: nil, etag: nil, checked: nil, retry: nil, message: nil)
+    return Playback.Track(
+      id: id, url: url, index: index, copy: .original,
+      state: AudioState(original: original, cleaned: absent))
+  }
+}
+
 extension ViewerError {
   /// A viewer-wide failure must not make a growing queue request page after page.
   public var endsPlayback: Bool {

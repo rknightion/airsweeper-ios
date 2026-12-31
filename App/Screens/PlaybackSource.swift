@@ -9,14 +9,21 @@ import UniformTypeIdentifiers
   let item: AVPlayerItem
   private let bytes: MemoryAudio?
 
+  private static func localItem(_ url: URL) throws -> AVPlayerItem {
+    guard url.isFileURL, (url.host ?? "").isEmpty else { throw ViewerError.invalidRequest }
+    return AVPlayerItem(url: url)
+  }
+
+  init(localURL: URL) throws {
+    bytes = nil
+    item = try Self.localItem(localURL)
+  }
+
   init(_ track: Playback.Track, viewer: Viewer, localURL: URL? = nil) async throws {
     try viewer.checkActive()
     if let localURL {
-      guard localURL.isFileURL, (localURL.host ?? "").isEmpty else {
-        throw ViewerError.invalidRequest
-      }
       bytes = nil
-      item = AVPlayerItem(url: localURL)
+      item = try Self.localItem(localURL)
       return
     }
     guard viewer.requiresToken else {

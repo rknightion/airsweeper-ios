@@ -4,6 +4,8 @@ import SwiftUI
 struct SettingsView: View {
   @Binding var address: String
   private let connections = Connections.shared
+  @Environment(Library.self) private var library: Library?
+  @State private var removing = false
   @State private var draft = ""
   @State private var token = ""
   @State private var removeToken = false
@@ -80,7 +82,7 @@ struct SettingsView: View {
         )
       }
     }
-    .disabled(checking)
+    .disabled(checking || removing)
     .navigationTitle("Server")
     .onAppear { choose(address) }
     .onChange(of: token) { message = nil }
@@ -90,12 +92,12 @@ struct SettingsView: View {
     }
     .task(id: checking) { if checking { await check() } }
     .alert(
-      "Forget server and remove its saved links?",
+      "Forget server and remove its saved links, downloads and Day summary?",
       isPresented: Binding(
         get: { forgetting != nil }, set: { if !$0 { forgetting = nil } }
       ), presenting: forgetting
     ) { profile in
-      Button("Forget", role: .destructive) { forget(profile) }
+      Button("Forget", role: .destructive) { Task { await forget(profile) } }
       Button("Cancel", role: .cancel) {}
     }
   }
@@ -107,7 +109,26 @@ struct SettingsView: View {
     message = nil
   }
 
-  private func forget(_ profile: Profiles.Profile) {
+  private func forget(_ profile: Profiles.Profile) async {
+    guard !removing else { return }
+    removing = true
+    defer { removing = false }
+    let revision = connections.revision
+    do {
+      let server = try Server(profile.address)
+      if let library, library.viewer.server == server {
+        try await library.downloads.removeAll()
+      } else {
+        let folder = downloadDirectory(server: server, profile: profile.id)
+        if FileManager.default.fileExists(atPath: folder.path) {
+          try FileManager.default.removeItem(at: folder)
+        }
+      }
+    } catch {
+      message = "Could not remove offline files. Pause downloads and try again."
+      return
+    }
+    guard revision == connections.revision else { return }
     var next = connections.profiles
     next.saved.removeAll { $0.id == profile.id }
     if next.active == profile.id { next.active = nil }

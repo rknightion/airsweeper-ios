@@ -11,11 +11,11 @@ func downloadDirectory(server: Server, profile: UUID) -> URL {
 
 enum DownloadRequest {
   case calls([OfflineCall])
-  case conversation(ItemRef, Search)
+  case conversation(ConversationWindow)
 
-  static func firstCalls(_ list: ResultsList) -> [OfflineCall] {
+  static func firstCalls(_ rows: [ResultsList.Row]) -> [OfflineCall] {
     Array(
-      list.rows.lazy.compactMap { row -> OfflineCall? in
+      rows.lazy.compactMap { row -> OfflineCall? in
         guard case .item(let hit) = row else { return nil }
         return OfflineCall(hit: hit)
       }.prefix(10))
@@ -24,10 +24,40 @@ enum DownloadRequest {
   func resolve(using viewer: Viewer) async throws -> [OfflineCall] {
     switch self {
     case .calls(let calls): return calls
-    case .conversation(let id, let query):
-      let list = try await CallList(id, query: query).load(.around, using: viewer)
-      let all = try await list.complete(using: viewer)
-      return all.calls.compactMap { OfflineCall(call: $0) }
+    case .conversation(var window):
+      while window.earlier > 0 || window.later > 0 {
+        try Task.checkCancellation()
+        window = try await window.load(window.earlier > 0 ? .before : .after, using: viewer)
+      }
+      return window.lines.compactMap { line in
+        guard let id = line.playableID, let selected = line.receptions.first(where: { $0.id == id })
+        else { return nil }
+        return OfflineCall(call: selected.call)
+      }
+    }
+  }
+}
+
+struct DownloadLink: View {
+  let title: String
+  var request: DownloadRequest? = nil
+  @Environment(Library.self) private var library
+  @Environment(CallPlayer.self) private var player
+
+  private var selection: DownloadRequest? {
+    #if DEBUG
+      if ViewerFixture.selected != nil, ProcessInfo.processInfo.arguments.contains("-offline") {
+        return .calls([DownloadFixture.call])
+      }
+    #endif
+    return request
+  }
+
+  var body: some View {
+    NavigationLink(title) {
+      DownloadsView(store: library.downloads, request: selection) {
+        player.startOffline($0, history: library.listening)
+      }
     }
   }
 }
