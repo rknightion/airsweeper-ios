@@ -55,7 +55,9 @@ struct ItemView: View {
         }
         ItemSections(item: item)
         NavigationLink("Viewer notes and tags") { NotesView(id: item.id) }
-        NavigationLink("About \(item.type)") { GuideView(type: item.type) }
+        if let guideID = item.guideID {
+          NavigationLink("About \(item.type)") { GuideView(id: guideID) }
+        }
       }
     }
     .navigationTitle(detail.value?.type ?? "Item")

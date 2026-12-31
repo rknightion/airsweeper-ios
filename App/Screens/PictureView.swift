@@ -93,9 +93,9 @@ private struct ZoomablePicture: View {
           Label("Zoom out", systemImage: "minus.magnifyingglass").frame(minWidth: 44, minHeight: 44)
         }
         .disabled(zoom <= 1)
-        Text(zoom.formatted(.percent))
+        Text(Double(zoom).formatted(.percent))
           .accessibilityLabel("Zoom")
-          .accessibilityValue(zoom.formatted(.percent))
+          .accessibilityValue(Double(zoom).formatted(.percent))
           .accessibilityIdentifier("picture-zoom")
         Button {
           zoom = bounded(zoom * 2)
