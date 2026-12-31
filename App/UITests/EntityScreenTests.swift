@@ -1,3 +1,4 @@
+import CoreGraphics
 import UniformTypeIdentifiers
 import XCTest
 
@@ -20,10 +21,10 @@ final class EntityScreenTests: XCTestCase {
     day.tap()
     XCTAssertTrue(app.buttons["Latest recording day"].waitForExistence(timeout: 15))
 
-    try locate("Talkgroups (1)", in: app).tap()
-    try locate("EX-G1", in: app).tap()
-    XCTAssertTrue(app.navigationBars["EX-G1"].waitForExistence(timeout: 15))
-    _ = try locate("Hourly counts", in: app)
+    try tap("Talkgroups (1)", in: app)
+    try tap("EX-G1", in: app)
+    try expectPage("EX-G1", in: app)
+    _ = try locate("Hourly activity chart", in: app, elementType: .any)
     capture(app, "\(style)-talkgroup")
     if style == "light" {
       try app.performAccessibilityAudit()
@@ -32,91 +33,152 @@ final class EntityScreenTests: XCTestCase {
           NSPredicate(format: "label == %@", "Hourly activity chart")
         ).firstMatch.exists,
         "Hourly activity chart should be exposed to accessibility")
-      try locate("Name suggestions", in: app).tap()
-      XCTAssertTrue(app.staticTexts["This viewer is read-only."].waitForExistence(timeout: 15))
-      XCTAssertFalse(app.buttons["Accept name"].exists)
-      XCTAssertFalse(app.buttons["Refuse suggestion"].exists)
-      back(app)
+      try tap("Name suggestions", in: app)
+      try expectPage("Name suggestions", in: app)
+      _ = try locate("This viewer is read-only.", in: app)
+      XCTAssertFalse(controls("Accept name", in: app).firstMatch.exists)
+      XCTAssertFalse(controls("Refuse suggestion", in: app).firstMatch.exists)
+      try back(app)
+      try expectPage("EX-G1", in: app)
     }
-    try locate("EX-R1", in: app, upwards: true).tap()
-    XCTAssertTrue(
-      app.navigationBars["EX-R1"].waitForExistence(timeout: 15),
-      "Radio contact did not open EX-R1")
     _ = try locate("Hourly counts", in: app)
+    try tap("EX-R1", in: app, upwards: true)
+    try expectPage("EX-R1", in: app, failure: "Radio contact did not open EX-R1")
+    _ = try locate("Hourly activity chart", in: app, elementType: .any)
     capture(app, "\(style)-radio")
-    try locate("All calls", in: app, upwards: true).tap()
-    XCTAssertTrue(matching("Workshop check", in: app).firstMatch.waitForExistence(timeout: 15))
+    _ = try locate("Hourly counts", in: app)
+    try tap("entity-all-calls", in: app, upwards: true)
+    try expectPage("All calls", in: app)
+    _ = try locate("Workshop check", in: app)
     capture(app, "\(style)-radio-calls")
-    back(app)
-    try locate("Name suggestions", in: app).tap()
+    try back(app)
+    try expectPage("EX-R1", in: app)
+    try tap("Name suggestions", in: app)
+    try expectPage("Name suggestions", in: app)
     _ = try locate("Suggested: Garden radio", in: app)
     capture(app, "\(style)-name-suggestions")
     if style == "light" {
-      try locate("Refuse suggestion", in: app).tap()
+      try tap("Refuse suggestion: Garden radio", in: app)
       let refuse = app.buttons["Refuse"]
       XCTAssertTrue(refuse.waitForExistence(timeout: 5))
       refuse.tap()
       _ = try locate("Suggestion refused.", in: app, upwards: true)
-      try locate("Accept name", in: app).tap()
+      try tap("Accept name: Workshop radio", in: app)
       _ = try locate("Name accepted.", in: app, upwards: true)
     }
-    back(app)
+    try back(app)
+    try expectPage("EX-R1", in: app)
     if style == "light" {
-      XCTAssertTrue(app.navigationBars["Workshop radio (EX-R1)"].waitForExistence(timeout: 15))
+      _ = try locate("Workshop radio (EX-R1)", in: app, upwards: true)
     }
-    back(app)
-    back(app)
+    try back(app)
+    try expectPage("EX-G1", in: app)
+    try back(app)
+    try expectPage("Daily summary", in: app)
 
-    try locate("Reporting devices", in: app).tap()
-    try locate("EX-S1", in: app).tap()
-    XCTAssertTrue(app.navigationBars["Workshop sensor (EX-S1)"].waitForExistence(timeout: 15))
-    _ = try locate("Lines stop at gaps", in: app)
+    try tap("Reporting devices", in: app)
+    try tap("EX-S1", in: app)
+    try expectPage("EX-S1", in: app)
+    _ = try locate("Workshop sensor (EX-S1)", in: app)
+    _ = try locate("temperature readings chart", in: app, elementType: .any)
     capture(app, "\(style)-sensor-chart")
     if style == "light" { try app.performAccessibilityAudit() }
-    try locate("Reading values", in: app).tap()
+    _ = try locate("Lines stop at gaps", in: app)
+    try tap("Reading values", in: app)
     _ = try locate("Gap in readings", in: app)
-    back(app)
+    try back(app)
+    try expectPage("Daily summary", in: app)
 
-    try locate("device-directory-sensors", in: app, upwards: true).tap()
+    try tap("device-directory-sensors", in: app, upwards: true)
+    try expectPage("Sensors", in: app)
     _ = try locate("Workshop sensor", in: app)
     capture(app, "\(style)-sensors")
-    back(app)
-    try locate("device-directory-meters", in: app).tap()
+    try back(app)
+    try expectPage("Daily summary", in: app)
+    try tap("device-directory-meters", in: app)
+    try expectPage("Meters", in: app)
     _ = try locate("Practice meter", in: app)
     capture(app, "\(style)-meters")
-    try locate("Practice meter", in: app).tap()
-    _ = try locate("not continuous coverage", in: app)
+    try tap("Practice meter", in: app)
+    try expectPage("EX-M1", in: app)
+    _ = try locate("energy reading ranges chart", in: app, elementType: .any)
     capture(app, "\(style)-meter-chart")
-    back(app)
-    back(app)
+    _ = try locate("Ranges show the lowest", in: app)
+    try back(app)
+    try expectPage("Meters", in: app)
+    try back(app)
+    try expectPage("Daily summary", in: app)
 
-    try locate("Bands recorded", in: app).tap()
+    try tap("Bands recorded", in: app)
     _ = try locate("Recorded for", in: app)
     capture(app, "\(style)-day-band-coverage")
   }
 
-  @MainActor private func locate(_ text: String, in app: XCUIApplication, upwards: Bool = false)
-    throws -> XCUIElement
+  @MainActor private func expectPage(
+    _ title: String, in app: XCUIApplication, failure: String? = nil
+  ) throws {
+    guard app.navigationBars[title].waitForExistence(timeout: 15) else {
+      capture(app, "entity-wrong-destination")
+      throw NavigationFailure.wrongPage(failure ?? "Expected \(title)")
+    }
+  }
+
+  private enum NavigationFailure: Error {
+    case wrongPage(String)
+  }
+
+  @MainActor private func tap(_ text: String, in app: XCUIApplication, upwards: Bool = false) throws
   {
-    let candidates = matching(text, in: app)
-    _ = candidates.firstMatch.waitForExistence(timeout: 1)
-    for _ in 0..<12 {
-      if let visible = candidates.allElementsBoundByIndex.first(where: \.isHittable) {
-        return visible
+    try locate(text, in: app, upwards: upwards, elementType: .button).tap()
+  }
+
+  @MainActor private func controls(_ text: String, in app: XCUIApplication) -> XCUIElementQuery {
+    app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", text))
+  }
+
+  @MainActor private func locate(
+    _ text: String, in app: XCUIApplication, upwards: Bool = false,
+    elementType: XCUIElement.ElementType = .any
+  ) throws -> XCUIElement {
+    let candidates = app.descendants(matching: elementType).matching(
+      NSPredicate(format: "identifier == %@ OR label BEGINSWITH %@", text, text))
+    _ = candidates.firstMatch.waitForExistence(timeout: 2)
+    let navigation = app.navigationBars.firstMatch
+    let tabs = app.tabBars.firstMatch
+    for towardsTop in [upwards, !upwards] {
+      for _ in 0..<12 {
+        let frame = app.frame
+        let top = (navigation.exists ? navigation.frame.maxY : frame.minY) + 10
+        let bottom = (tabs.exists ? tabs.frame.minY : frame.maxY) - 10
+        if let visible = candidates.allElementsBoundByIndex.first(where: {
+          (elementType != .button || ($0.isEnabled && $0.isHittable))
+            && !$0.frame.isEmpty && (top..<max(bottom, top)).contains($0.frame.midY)
+        }) {
+          return visible
+        }
+
+        // A row can be in the hierarchy but sit under a bar. Drag inside the list, not from the bar.
+        let start = top + (bottom - top) * (towardsTop ? 0.22 : 0.80)
+        let end = top + (bottom - top) * (towardsTop ? 0.80 : 0.22)
+        let from = app.coordinate(
+          withNormalizedOffset: CGVector(dx: 0.5, dy: (start - frame.minY) / frame.height))
+        let to = app.coordinate(
+          withNormalizedOffset: CGVector(dx: 0.5, dy: (end - frame.minY) / frame.height))
+        from.press(
+          forDuration: 0.05, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.15)
       }
-      if upwards { app.swipeDown() } else { app.swipeUp() }
     }
     capture(app, "entity-navigation-failure")
     return try XCTUnwrap(nil, "No visible \(text) in \(app.debugDescription)")
   }
 
-  @MainActor private func matching(_ text: String, in app: XCUIApplication) -> XCUIElementQuery {
-    app.descendants(matching: .any)
-      .matching(NSPredicate(format: "identifier == %@ OR label CONTAINS %@", text, text))
-  }
-
-  @MainActor private func back(_ app: XCUIApplication) {
-    app.navigationBars.firstMatch.buttons.firstMatch.tap()
+  @MainActor private func back(_ app: XCUIApplication) throws {
+    let buttons = app.navigationBars.firstMatch.buttons
+    let back = buttons.matching(identifier: "BackButton").firstMatch
+    try XCTUnwrap(
+      back.exists ? back : buttons.allElementsBoundByIndex.first { $0.label != "Refresh" },
+      "Expected a navigation back button"
+    ).tap()
   }
 
   @MainActor private func capture(_ app: XCUIApplication, _ name: String) {

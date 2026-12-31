@@ -47,6 +47,7 @@ struct DeviceListView: View {
       ReadStatus(state: state) { fetch(append: append) }
     }
     .navigationTitle(tab.title)
+    .reportChrome()
     .toolbar { Button("Refresh", systemImage: "arrow.clockwise") { fetch(append: false) } }
     .task(id: request) {
       let pending = request
@@ -69,8 +70,9 @@ struct DeviceListView: View {
     VStack(alignment: .leading) {
       Text(row.device.display).font(.headline)
       Text("\(row.receptions) receptions · \(row.readings) readings")
-      Text("Last heard \(row.lastHeard.t.formatted())").foregroundStyle(.secondary)
+      Text("Last heard \(row.lastHeard.t.formatted())")
     }
+    .fixedSize(horizontal: false, vertical: true)
     .accessibilityElement(children: .combine)
   }
 
@@ -94,13 +96,15 @@ struct DeviceReportView: View {
     List {
       ReadStatus(state: state) { request = UUID() }
       if let reports = state.value {
+        ReportTitle(title: reports.first?.device.device.display ?? title)
         if reports.isEmpty { Text("No device receptions in this period.") }
         ForEach(reports, id: \.tab) { report in
           sections(report)
         }
       }
     }
-    .navigationTitle(state.value?.first?.device.device.display ?? title)
+    .navigationTitle(state.value?.first?.device.device.value ?? "Device")
+    .reportChrome()
     .toolbar { Button("Refresh", systemImage: "arrow.clockwise") { request = UUID() } }
     .task(id: request) {
       await state.load { try await library.viewer.deviceReports(id, tab: tab, from: from, to: to) }
@@ -108,37 +112,44 @@ struct DeviceReportView: View {
   }
 
   @ViewBuilder private func sections(_ report: DeviceReport) -> some View {
-    Section(report.tab.title) {
-      LabeledContent("Receptions", value: report.device.receptions.formatted())
-      LabeledContent("Readings", value: report.device.readings.formatted())
-      LabeledContent("Last heard", value: report.device.lastHeard.t.formatted())
+    Section {
+      ReportFact(label: "Receptions", value: report.device.receptions.formatted())
+      ReportFact(label: "Readings", value: report.device.readings.formatted())
+      ReportFact(label: "Last heard", value: report.device.lastHeard.t.formatted())
       if let last = report.device.lastMeasured {
-        LabeledContent("Last measured", value: last.t.formatted())
+        ReportFact(label: "Last measured", value: last.t.formatted())
       }
+    } header: {
+      ReportHeading(title: report.tab.title)
     }
     if report.series.isEmpty { Text("No measured values to plot.") }
     ForEach(report.series.indices, id: \.self) { index in
       let series = report.series[index]
       let name = series.name.replacingOccurrences(of: "_", with: " ")
-      Section(series.unit.map { "\(name) (\($0))" } ?? "\(name) (unit unknown)") {
+      Section {
         DeviceSeriesChart(series: series, recent: report.recent)
+      } header: {
+        ReportHeading(title: series.unit.map { "\(name) (\($0))" } ?? "\(name) (unit unknown)")
       }
     }
     if report.moreSeries { Text("The viewer returned only the first 12 reading series.") }
     if !report.recent.isEmpty {
-      Section("Recent receptions") {
+      Section {
         ForEach(report.recent.indices, id: \.self) { index in
           let row = report.recent[index]
           NavigationLink {
             ItemView(id: row.id)
           } label: {
             VStack(alignment: .leading) {
-              Text(row.t.formatted())
-              Text(reading(row)).foregroundStyle(.secondary)
+              Text(row.t.formatted()).font(.body)
+              Text(reading(row)).font(.body.weight(.medium))
             }
+            .fixedSize(horizontal: false, vertical: true)
             .accessibilityElement(children: .combine)
           }
         }
+      } header: {
+        ReportHeading(title: "Recent receptions")
       }
     }
   }

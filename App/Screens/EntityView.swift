@@ -24,16 +24,20 @@ struct EntityLink: View {
       } label: {
         label
       }
+      .accessibilityLabel(title)
+      .accessibilityValue(subtitle ?? "")
     } else {
       label
     }
   }
 
   private var label: some View {
-    VStack(alignment: .leading) {
-      Text(title)
-      if let subtitle { Text(subtitle).foregroundStyle(.secondary) }
+    VStack(alignment: .leading, spacing: 4) {
+      Text(title).font(.body.weight(.medium))
+      if let subtitle { Text(subtitle).font(.body) }
     }
+    .foregroundStyle(.primary)
+    .fixedSize(horizontal: false, vertical: true)
     .accessibilityElement(children: .combine)
   }
 }
@@ -49,21 +53,27 @@ struct EntityView: View {
     List {
       ReadStatus(state: state) { request = UUID() }
       if let report = state.value {
+        ReportTitle(title: report.identity.display)
         totals(report)
         contacts(report)
-        Section("Activity by hour (UTC)") {
+        Section {
           if let hours = report.hoursUTC {
             EntityHours(hours: hours)
           } else {
             Text("Hourly activity is not available.")
           }
+        } header: {
+          ReportHeading(title: "Activity by hour (UTC)")
         }
-        NavigationLink("Name suggestions") {
+        NavigationLink {
           NameSuggestionsView(subject: id) { request = UUID() }
+        } label: {
+          Text("Name suggestions").font(.body).fixedSize(horizontal: false, vertical: true)
         }
       }
     }
-    .navigationTitle(state.value?.identity.display ?? title)
+    .navigationTitle(state.value?.identity.value ?? title)
+    .reportChrome()
     .toolbar { Button("Refresh", systemImage: "arrow.clockwise") { request = UUID() } }
     .task(id: request) {
       await state.load {
@@ -75,29 +85,33 @@ struct EntityView: View {
   }
 
   private func totals(_ report: IdentityActivity) -> some View {
-    Section("Totals") {
+    Section {
       if report.state != "exact" {
         Text("Totals may be out of date. Refresh for the latest activity.")
       } else if report.loading {
         Text("The viewer is still updating activity.")
       }
-      LabeledContent("Items", value: report.events.formatted())
+      ReportFact(label: "Items", value: report.events.formatted())
       ForEach(report.kinds) { kind in
-        LabeledContent(kind.kind.capitalized, value: kind.events.formatted())
+        ReportFact(label: kind.kind.capitalized, value: kind.events.formatted())
       }
       if let query = report.callSearch {
-        NavigationLink("All calls") {
-          SearchRows(query: query, scope: .calls).navigationTitle("All calls")
+        NavigationLink {
+          SearchRows(query: query, scope: .calls).navigationTitle("All calls").reportChrome()
+        } label: {
+          Text("All calls").font(.body).fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityIdentifier("entity-all-calls")
       }
-      if let first = report.first { LabeledContent("First heard", value: first.formatted()) }
-      if let last = report.last { LabeledContent("Last heard", value: last.formatted()) }
+      if let first = report.first { ReportFact(label: "First heard", value: first.formatted()) }
+      if let last = report.last { ReportFact(label: "Last heard", value: last.formatted()) }
+    } header: {
+      ReportHeading(title: "Totals")
     }
   }
 
   private func contacts(_ report: IdentityActivity) -> some View {
-    Section("Contacts") {
+    Section {
       if report.met.isEmpty { Text("No contacts to show.") }
       if let count = report.metCount, count > report.met.count {
         Text("Showing \(report.met.count) of \(count) contacts.")
@@ -106,6 +120,8 @@ struct EntityView: View {
         EntityLink(
           id: contact.id, title: contact.display, subtitle: "\(contact.events) shared items")
       }
+    } header: {
+      ReportHeading(title: "Contacts")
     }
   }
 }

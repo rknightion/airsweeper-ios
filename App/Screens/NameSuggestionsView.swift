@@ -39,6 +39,7 @@ struct NameSuggestionsView: View {
       }
     }
     .navigationTitle("Name suggestions")
+    .reportChrome()
     .toolbar { Button("Refresh", systemImage: "arrow.clockwise") { reload() }.disabled(deciding) }
     .task(id: request) {
       await state.load {
@@ -62,21 +63,35 @@ struct NameSuggestionsView: View {
   }
 
   private func candidate(_ proposal: NameSuggestions.Candidate, writable: Bool) -> some View {
-    Section(proposal.name.map { "Suggested: \($0)" } ?? "Name withheld") {
+    Section {
+      ReportHeading(title: proposal.name.map { "Suggested: \($0)" } ?? "Name withheld")
       Text(proposal.source)
       if !proposal.canAccept { Text("Background only. Cannot be used as a name.") }
-      DisclosureGroup("Evidence") {
+      DisclosureGroup {
         reasons("For", proposal.for)
         reasons("Against", proposal.against)
+      } label: {
+        Text("Evidence").font(.body).fixedSize(horizontal: false, vertical: true)
       }
       if writable {
         if proposal.canAccept {
-          Button("Accept name") { decide(proposal, .accept) }
+          Button {
+            decide(proposal, .accept)
+          } label: {
+            Text("Accept name").font(.body).fixedSize(horizontal: false, vertical: true)
+          }
+          .accessibilityLabel(proposal.name.map { "Accept name: \($0)" } ?? "Accept name")
+          .disabled(deciding || !current || state.loading)
         }
-        Button("Refuse suggestion", role: .destructive) { refusing = proposal }
+        Button(role: .destructive) {
+          refusing = proposal
+        } label: {
+          Text("Refuse suggestion").font(.body).fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityLabel(proposal.name.map { "Refuse suggestion: \($0)" } ?? "Refuse suggestion")
+        .disabled(deciding || !current || state.loading)
       }
     }
-    .disabled(deciding || !current || state.loading)
   }
 
   private func reasons(_ title: String, _ lines: [String]) -> some View {

@@ -68,12 +68,16 @@ struct DayDetails: View {
     NavigationLink {
       DeviceReportView(id: id, title: title, from: day.from, to: day.to)
     } label: {
-      VStack(alignment: .leading) {
-        Text(title)
-        Text(detail).foregroundStyle(.secondary)
+      VStack(alignment: .leading, spacing: 4) {
+        Text(title).font(.body.weight(.medium))
+        Text(detail).font(.body)
       }
+      .foregroundStyle(.primary)
+      .fixedSize(horizontal: false, vertical: true)
       .accessibilityElement(children: .combine)
     }
+    .accessibilityLabel(title)
+    .accessibilityValue(detail)
   }
 
   private enum SightingDestination { case item, entity, device }
