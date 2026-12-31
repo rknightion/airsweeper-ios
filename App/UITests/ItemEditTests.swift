@@ -6,6 +6,20 @@ final class ItemEditTests: XCTestCase {
   @MainActor func testDarkEditScreens() { visitEditors("dark") }
   @MainActor func testLargestTextEditScreens() { visitEditors("largest") }
 
+  @MainActor func testNoteCloseGrowsWithTextSize() {
+    var heights: [CGFloat] = []
+    for style in ["light", "largest"] {
+      let app = launch(style)
+      defer { app.terminate() }
+      guard openNotes(app), tap("Edit note", in: app) else { return }
+      let close = app.buttons["Close"].firstMatch
+      guard find(close, in: app) else { return }
+      heights.append(close.frame.height)
+    }
+    XCTAssertGreaterThan(
+      heights[1], heights[0], "The Close control must grow at the largest text size")
+  }
+
   @MainActor func testConflictShowsBothVersionsBeforeReplacement() {
     let app = launch("light", scenario: "conflict")
     defer { app.terminate() }
