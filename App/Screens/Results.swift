@@ -7,7 +7,17 @@ struct Results: View {
   @State private var groups = false
   @State private var text = ""
   @State private var submitted = ""
-  @State private var filters = SearchOptions()
+  @State private var filters: SearchOptions = {
+    var draft = SearchOptions()
+    #if DEBUG
+      if ViewerFixture.selected != nil,
+        ProcessInfo.processInfo.arguments.contains("-invalid-search-draft")
+      {
+        draft.frequency = "invalid"
+      }
+    #endif
+    return draft
+  }()
   @State private var editing = false
   @State private var revision = UUID()
 
