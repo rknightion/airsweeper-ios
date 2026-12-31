@@ -99,7 +99,8 @@ public struct SearchOptions: Sendable, Equatable {
     if favourite { has.append(.favourite) }
     if note { has.append(.note) }
     if !has.isEmpty { filter.has = has }
-    return Search(text, filter: filter, mode: fuzzy ? .fuzzy : .exact)
+    return Search(
+      text, filter: filter, mode: fuzzy ? .fuzzy : .exact, zone: TimeZone.current.identifier)
   }
 }
 

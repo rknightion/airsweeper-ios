@@ -63,6 +63,9 @@ jobs:
           #!/usr/bin/env bash
           exec docker run --rm --network host -v "$PWD:/work" -w /work \
             -e AIRSWEEPER_ORDER_CONTRACT \
+            --mount "type=bind,src=${AIRSWEEPER_TEST_KEY_PATH:?},dst=/run/reader.key,readonly" \
+            -e AIRSWEEPER_TEST_KEY_PATH=/run/reader.key \
+            -e AIRSWEEPER_PROTECTED -e AIRSWEEPER_REDIRECT \
             -e AIRSWEEPER_TEST_VIEWER -e AIRSWEEPER_SILENT "$SWIFT_IMAGE" swift "$@"
           SH
           chmod +x "$RUNNER_TEMP/toolchain/swift"
