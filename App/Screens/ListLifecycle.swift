@@ -21,6 +21,7 @@ import Observation
   private(set) var continuing = false
   private(set) var stopped = false
   private(set) var error: ViewerError?
+  private(set) var updateRequired: ViewerUpdateRequired?
   private(set) var needsRestart = false
   private(set) var action: Action = .refresh(nil)
   private(set) var snapshot: Snapshot?
@@ -48,6 +49,7 @@ import Observation
     continuing = false
     stopped = false
     error = nil
+    updateRequired = nil
     needsRestart = false
     defer {
       if loadID == id {
@@ -125,6 +127,7 @@ import Observation
       }
     } catch {
       guard loadID == id, !Task.isCancelled, !(error is CancellationError) else { return }
+      updateRequired = error as? ViewerUpdateRequired
       self.error = error as? ViewerError ?? .unexpectedReply
       if case .http(_, let problem?) = self.error { needsRestart = problem.needsFreshPage }
     }

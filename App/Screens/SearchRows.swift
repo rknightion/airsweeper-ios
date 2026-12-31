@@ -7,6 +7,9 @@ struct SearchRows: View {
   var groups: Binding<Bool>? = nil
   var applied = ""
   var clear: (() -> Void)? = nil
+  var chips: [FilterChip] = []
+  var removeChip: ((FilterChip.ID) -> Void)? = nil
+  var useSuggestedDates: ((Problem.Dates) -> Void)? = nil
   @Environment(Library.self) private var library
   @Environment(ViewerNotices.self) private var notices: ViewerNotices?
   @Environment(\.scenePhase) private var phase
@@ -49,9 +52,13 @@ struct SearchRows: View {
           }.pickerStyle(.menu)
         }
         if let clear {
-          Section {
-            Text(applied)
-            Button("Clear filters", systemImage: "xmark.circle", action: clear)
+          if let removeChip, !chips.isEmpty {
+            FilterChipBar(chips: chips, remove: removeChip, clear: clear)
+          } else {
+            Section {
+              Text(applied)
+              Button("Clear filters", systemImage: "xmark.circle", action: clear)
+            }
           }
         }
         if let page = state.page {
@@ -77,10 +84,15 @@ struct SearchRows: View {
         }
         if state.loading {
           ProgressView(state.continuing ? "Looking for more matches" : "Loading")
+        } else if let update = state.updateRequired {
+          Label(update.localizedDescription, systemImage: "exclamationmark.triangle")
         } else if let error = state.error {
           Label(error.localizedDescription, systemImage: "exclamationmark.triangle")
           Button("Try again") {
             work.send(state.needsRestart ? refreshInPlace() : state.action)
+          }
+          if let useSuggestedDates {
+            FilterDateSuggestion(error: error, apply: useSuggestedDates)
           }
         }
       }

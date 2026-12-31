@@ -7,6 +7,9 @@ struct OrderedResults: View {
   let groups: Binding<Bool>?
   let applied: String
   let clear: (() -> Void)?
+  let chips: [FilterChip]
+  let removeChip: ((FilterChip.ID) -> Void)?
+  let useSuggestedDates: ((Problem.Dates) -> Void)?
   @AppStorage private var order: String
   @AppStorage private var speech: Bool
   @AppStorage private var includeShort: Bool
@@ -14,13 +17,17 @@ struct OrderedResults: View {
 
   init(
     query: Search, scope: Scope, groups: Binding<Bool>?, applied: String,
-    clear: (() -> Void)?
+    clear: (() -> Void)?, chips: [FilterChip] = [], removeChip: ((FilterChip.ID) -> Void)? = nil,
+    useSuggestedDates: ((Problem.Dates) -> Void)? = nil
   ) {
     self.query = query
     self.scope = scope
     self.groups = groups
     self.applied = applied
     self.clear = clear
+    self.chips = chips
+    self.removeChip = removeChip
+    self.useSuggestedDates = useSuggestedDates
     let key = "results.\(scope.rawValue)"
     _order = AppStorage(wrappedValue: "", "\(key).order")
     _speech = AppStorage(wrappedValue: false, "\(key).speech")
@@ -68,8 +75,11 @@ struct OrderedResults: View {
       .buttonStyle(.bordered)
       .tint(Color.primary)
       .padding(.vertical, 4)
-      SearchRows(query: ordered, scope: scope, groups: groups, applied: applied, clear: clear)
-        .id([order, String(speech), String(includeShort)])
+      SearchRows(
+        query: ordered, scope: scope, groups: groups, applied: applied, clear: clear, chips: chips,
+        removeChip: removeChip, useSuggestedDates: useSuggestedDates
+      )
+      .id([order, String(speech), String(includeShort)])
     }
   }
 }

@@ -1,4 +1,5 @@
 #if DEBUG
+  import AirsweeperKit
   import Foundation
   #if canImport(FoundationNetworking)
     import FoundationNetworking
@@ -53,13 +54,16 @@
         if filter.contains("2025-01-02T00:00:00.000000Z")
           && filter.contains("2025-01-03T00:00:00.000000Z")
         {
+          let rawOrder = query.first { $0.name == "sort" }?.value ?? ""
+          let order = ResultOrder(rawValue: rawOrder) ?? .newest
           return (
             200,
             """
             {"items":[{"key":"suggestion","recording":"example","title":"Suggested day match",
              "type":"example","t":"2025-01-02T12:00:00Z","kind":"call","freq_hz":1000000,
-             "checked":"none","encrypted":false,"identities":[],"tags":[]}],"filter":{},
-             "marker":"suggestion","complete":true,"loading":false,"indexing":false,"notes":[]}
+             "checked":"none","encrypted":false,"identities":[],"tags":[]}],"filter":\(filter),
+             "sort":"\(order.rawValue)","marker":"suggestion","complete":true,"loading":false,
+             "indexing":false,"notes":[]}
             """
           )
         }
