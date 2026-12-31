@@ -419,7 +419,7 @@ import Observation
       publish()
     } catch {
       stop()
-      error = "Could not start audio playback. Try again."
+      self.error = "Could not start audio playback. Try again."
     }
   }
 
