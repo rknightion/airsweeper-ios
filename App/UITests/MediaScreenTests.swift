@@ -131,8 +131,22 @@ final class MediaScreenTests: XCTestCase {
     let search = app.searchFields.firstMatch
     try tap(search, in: app, scrollDown: true)
     search.typeText("type:example\n")
-    try require(label("Example position", in: app).waitForExistence(timeout: 15), "No filtered hit")
-    try tap(element("filtered-position-map", in: app), in: app)
+
+    let results = app.collectionViews.firstMatch
+    try require(
+      results.staticTexts["results-count"].waitForExistence(timeout: 15), "No filtered results list"
+    )
+    let hit = results.buttons.matching(
+      NSPredicate(format: "label BEGINSWITH %@", "Example position")
+    ).firstMatch
+    // At the largest text size the older-viewer notice can push the hit below the fold.
+    let found = app.revealResult(hit)
+    if !found { capture(app, "filtered-search-failure") }
+    try require(found, "No filtered hit")
+
+    let map = results.buttons["filtered-position-map"]
+    try require(app.revealResult(map, towardsTop: true), "No map link for the filtered results")
+    map.tap()
   }
 
   @MainActor private func launch(
