@@ -24,6 +24,7 @@ final class EntityScreenTests: XCTestCase {
     try tap("Talkgroups (1)", in: app)
     try tap("EX-G1", in: app)
     try expectPage("EX-G1", in: app)
+    XCTAssertFalse(app.buttons["Day"].isHittable, "Day tab still covers the pushed report")
     _ = try locate("Hourly activity chart", in: app, elementType: .any)
     capture(app, "\(style)-talkgroup")
     if style == "light" {
@@ -79,6 +80,7 @@ final class EntityScreenTests: XCTestCase {
     try tap("Reporting devices", in: app)
     try tap("EX-S1", in: app)
     try expectPage("EX-S1", in: app)
+    XCTAssertFalse(app.buttons["Day"].isHittable, "Day tab still covers the pushed report")
     _ = try locate("Workshop sensor (EX-S1)", in: app)
     _ = try locate("temperature readings chart", in: app, elementType: .any)
     capture(app, "\(style)-sensor-chart")
@@ -109,6 +111,7 @@ final class EntityScreenTests: XCTestCase {
     try back(app)
     try expectPage("Daily summary", in: app)
 
+    XCTAssertTrue(app.buttons["Day"].isHittable, "Day must restore its tabs after returning")
     try tap("Bands recorded", in: app)
     _ = try locate("Recorded for", in: app)
     capture(app, "\(style)-day-band-coverage")
