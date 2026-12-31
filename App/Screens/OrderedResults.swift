@@ -54,12 +54,19 @@ struct OrderedResults: View {
         }
         .accessibilityIdentifier("result-order")
         if scope != .everything {
-          Toggle("With speech", isOn: $speech)
-            .toggleStyle(.button)
-            .accessibilityIdentifier("result-speech")
+          Toggle(isOn: $speech) {
+            if speech {
+              Label("With speech", systemImage: "checkmark")
+            } else {
+              Text("With speech")
+            }
+          }
+          .toggleStyle(.button)
+          .accessibilityIdentifier("result-speech")
         }
       }
       .buttonStyle(.bordered)
+      .tint(Color.primary)
       .padding(.vertical, 4)
       SearchRows(query: ordered, scope: scope, groups: groups, applied: applied, clear: clear)
         .id([order, String(speech), String(includeShort)])
