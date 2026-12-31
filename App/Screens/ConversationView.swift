@@ -6,6 +6,7 @@ struct ConversationView: View {
   var query = Search()
   @Environment(Library.self) private var library
   @Environment(CallPlayer.self) private var player
+  @Environment(\.colorScheme) private var colorScheme
   @State private var state = ReadState<ConversationWindow>()
   @State private var side = Side.around
   @State private var request = UUID()
@@ -29,8 +30,12 @@ struct ConversationView: View {
         } else {
           Section {
             if lastPlayable != nil || window.earlier > 0 || window.later > 0 {
-              Button("Play conversation", systemImage: "play.fill") { play(window, from: nil) }
-                .disabled(pending != nil)
+              Button {
+                play(window, from: nil)
+              } label: {
+                ConversationPlayLabel(title: "Play conversation")
+              }
+              .disabled(pending != nil)
             } else {
               Text("No stored sound in these calls.")
             }
@@ -63,6 +68,10 @@ struct ConversationView: View {
         }
       }
     }
+    .tint(
+      colorScheme == .dark
+        ? Color(red: 0.45, green: 0.75, blue: 1) : Color(red: 0, green: 0.32, blue: 0.75)
+    )
     .navigationTitle("Conversation")
     .onDisappear { pending = nil }
     .toolbar {

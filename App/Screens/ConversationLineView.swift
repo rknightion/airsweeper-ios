@@ -20,7 +20,7 @@ struct ConversationLineView: View {
           Text(call.speaker?.display ?? "Speaker unknown").font(.headline)
           if let to = call.to { Text("To \(to.display)") }
           Text(call.t.formatted(date: .abbreviated, time: .standard))
-          Text(frequencyLabel(call.freqHz)).foregroundStyle(.secondary)
+          Text(frequencyLabel(call.freqHz)).foregroundStyle(.primary)
           if let duration = call.seconds {
             Text("Length: \(seconds(duration))")
           } else {
@@ -38,20 +38,24 @@ struct ConversationLineView: View {
             Text("\(line.receptions.count) receptions folded")
           }
           if !call.encrypted && call.transcript.state == "done" && call.transcript.text != nil {
-            Text("Automatic transcript").font(.footnote).foregroundStyle(.secondary)
+            Text("Automatic transcript").font(.footnote).foregroundStyle(.primary)
           }
           Text(call.preview)
         }
+        .fixedSize(horizontal: false, vertical: true)
         .accessibilityElement(children: .combine)
       }
       if let playFromHere {
-        Button("Play from here", systemImage: "play.fill", action: playFromHere)
-          .accessibilityHint(
-            "Starts at or after \(call.t.formatted(date: .omitted, time: .standard))")
+        Button(action: playFromHere) {
+          ConversationPlayLabel(title: "Play from here")
+        }
+        .accessibilityHint(
+          "Starts at or after \(call.t.formatted(date: .omitted, time: .standard))")
       }
       if line.playableID == nil && !call.encrypted {
         Text("Audio \(call.audio.replacingOccurrences(of: "_", with: " "))")
-          .foregroundStyle(.secondary)
+          .foregroundStyle(.primary)
+          .fixedSize(horizontal: false, vertical: true)
       }
       if !call.encrypted {
         NavigationLink("Transcripts") { ConversationTranscriptsView(reception: reception) }
@@ -61,5 +65,20 @@ struct ConversationLineView: View {
 
   private func seconds(_ value: Double) -> String {
     "\(value.formatted(.number.precision(.fractionLength(0...2)))) s"
+  }
+}
+
+struct ConversationPlayLabel: View {
+  let title: LocalizedStringKey
+
+  var body: some View {
+    Label {
+      Text(title)
+        .lineLimit(nil)
+        .fixedSize(horizontal: false, vertical: true)
+    } icon: {
+      Image(systemName: "play.fill")
+    }
+    .font(.body)
   }
 }

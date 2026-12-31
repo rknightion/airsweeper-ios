@@ -16,17 +16,23 @@ struct ConversationTranscriptsView: View {
           Label("Encrypted", systemImage: "lock")
         } else {
           if item.id == reception.id, let alternative = reception.alternative {
-            Section("Alternative automatic transcript") {
-              Text(alternative.text).textSelection(.enabled)
+            Section {
+              VStack(alignment: .leading, spacing: 8) {
+                heading("Alternative automatic transcript")
+                words(alternative.text)
+              }
             }
           }
           ForEach(item.transcripts.indices, id: \.self) { index in
             let transcript = item.transcripts[index]
-            Section("Automatic transcript") {
-              if let model = transcript.model { Text(model).font(.headline) }
-              if let language = transcript.language { Text(language).foregroundStyle(.secondary) }
-              Text(transcript.text ?? transcript.state.replacingOccurrences(of: "_", with: " "))
-                .textSelection(.enabled)
+            Section {
+              VStack(alignment: .leading, spacing: 8) {
+                heading("Automatic transcript")
+                if let model = transcript.model { Text(model).font(.body.weight(.medium)) }
+                if let language = transcript.language { Text(language).font(.subheadline) }
+                words(transcript.text ?? transcript.state.replacingOccurrences(of: "_", with: " "))
+              }
+              .fixedSize(horizontal: false, vertical: true)
             }
           }
           if item.transcripts.isEmpty && (item.id != reception.id || reception.alternative == nil) {
@@ -37,5 +43,20 @@ struct ConversationTranscriptsView: View {
     }
     .navigationTitle("Transcripts")
     .task(id: request) { await state.load { try await library.viewer.item(reception.id) } }
+  }
+
+  private func heading(_ title: LocalizedStringKey) -> some View {
+    Text(title)
+      .font(.headline)
+      .foregroundStyle(.primary)
+      .fixedSize(horizontal: false, vertical: true)
+      .accessibilityAddTraits(.isHeader)
+  }
+
+  private func words(_ text: String) -> some View {
+    Text(text)
+      .font(.body)
+      .fixedSize(horizontal: false, vertical: true)
+      .textSelection(.enabled)
   }
 }
