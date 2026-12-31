@@ -17,6 +17,8 @@
     private let second = "00000000-0000-4000-8000-000000000002"
     private var refused = false
     private var accepted = false
+    private var sentTransientError = false
+    private var rejectedDirectoryTabs: Set<String> = []
 
     func reply(to request: URLRequest) throws -> (Data, URLResponse)? {
       guard ProcessInfo.processInfo.arguments.contains("-fixture-entities"),
@@ -25,6 +27,7 @@
       let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
       let query = Dictionary(uniqueKeysWithValues: items.map { ($0.name, $0.value ?? "") })
       let text: String
+      var status = 200
       switch (request.httpMethod, url.path) {
       case ("GET", "/api/v1/day"):
         text = day
@@ -58,6 +61,10 @@
            "encrypted":false,"identities":[],"tags":[]}],"filter":{},"marker":"start",
            "complete":true,"loading":false,"indexing":false,"notes":[]}
           """
+      case ("GET", "/api/v1/devices")
+      where query["device"] == nil
+        && ProcessInfo.processInfo.arguments.contains("-fixture-device-paging"):
+        (text, status) = try directory(tab: query["tab"] ?? "", after: query["after"])
       case ("GET", "/api/v1/devices"):
         let meters = query["tab"] == "meters"
         guard
@@ -70,7 +77,7 @@
       }
       guard
         let response = HTTPURLResponse(
-          url: url, statusCode: 200, httpVersion: nil, headerFields: nil)
+          url: url, statusCode: status, httpVersion: nil, headerFields: nil)
       else { throw ViewerError.invalidRequest }
       return (Data(text.utf8), response)
     }
@@ -133,6 +140,48 @@
       return """
         {"writable":\(subject == radio), "suggestions":[{"subject":"\(subject)","candidates":[\(choices.joined(separator: ","))]}]}
         """
+    }
+
+    private func directory(tab: String, after: String?) throws -> (String, Int) {
+      func page(_ name: String, _ id: String, _ cursor: String? = nil) -> (String, Int) {
+        let next = cursor.map { ",\"after\":\"\($0)\"" } ?? ""
+        return (
+          """
+          {"devices":[{"device":{"id":"example-device::\(id)","value":"\(id)","name":"\(name)"},
+           "receptions":1,"readings":0,"last_heard":{"key":"\(call)","recording":"\(record)",
+           "t":"2025-01-02T16:00:00Z","checked":"passed","reading_state":"missing"}}],
+           "recent":[],"series":[],"more_series":false\(next)}
+          """, 200
+        )
+      }
+      switch (tab, after) {
+      case ("sensors", nil):
+        return rejectedDirectoryTabs.contains(tab)
+          ? page("Updated workshop sensor", "EX-S3")
+          : page("Workshop sensor", "EX-S1", "sensor+two")
+      case ("sensors", "sensor+two"):
+        if sentTransientError { return page("Extra sensor", "EX-S2", "sensor+three") }
+        sentTransientError = true
+        return (
+          #"{"error":{"code":"unavailable","message":"Sensor page temporarily unavailable","retry":true}}"#,
+          503
+        )
+      case ("sensors", "sensor+three"):
+        rejectedDirectoryTabs.insert(tab)
+        return (
+          #"{"error":{"code":"list_expired","message":"Sensor page expired","retry":false}}"#, 410
+        )
+      case ("meters", nil):
+        return rejectedDirectoryTabs.contains(tab)
+          ? page("Updated practice meter", "EX-M2") : page("Practice meter", "EX-M1", "meter+two")
+      case ("meters", "meter+two"):
+        rejectedDirectoryTabs.insert(tab)
+        return (
+          #"{"error":{"code":"other_search","message":"Meter page belongs to another search","retry":false}}"#,
+          409
+        )
+      default: throw ViewerError.invalidRequest
+      }
     }
 
     private func devices(meters: Bool, requested: String?) -> String {

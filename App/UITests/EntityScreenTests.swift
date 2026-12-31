@@ -7,6 +7,48 @@ final class EntityScreenTests: XCTestCase {
   @MainActor func testDark() throws { try visit("dark") }
   @MainActor func testLargestText() throws { try visit("largest") }
 
+  @MainActor func testDeviceDirectoryRetries() throws {
+    let app = XCUIApplication()
+    app.launchArguments = ["-fixture-light", "-fixture-entities", "-fixture-device-paging"]
+    app.launch()
+    defer { app.terminate() }
+
+    let day = app.buttons["Day"]
+    XCTAssertTrue(day.waitForExistence(timeout: 30))
+    day.tap()
+    try expectPage("Daily summary", in: app)
+    try tap("device-directory-sensors", in: app)
+    try expectPage("Sensors", in: app)
+    _ = try locate("Workshop sensor", in: app)
+    try tap("Load more", in: app)
+    _ = try locate("Sensor page temporarily unavailable", in: app)
+    try tap("Try again", in: app)
+    _ = try locate("Extra sensor", in: app)
+    XCTAssertTrue(controls("Workshop sensor", in: app).firstMatch.exists)
+
+    try tap("Load more", in: app)
+    _ = try locate("Sensor page expired", in: app)
+    try tap("Try again", in: app)
+    XCTAssertTrue(
+      controls("Updated workshop sensor", in: app).firstMatch.waitForExistence(timeout: 8),
+      "Expired sensor pagination did not restart at page one")
+    XCTAssertFalse(controls("Workshop sensor", in: app).firstMatch.exists)
+    XCTAssertFalse(controls("Extra sensor", in: app).firstMatch.exists)
+
+    try back(app)
+    try expectPage("Daily summary", in: app)
+    try tap("device-directory-meters", in: app)
+    try expectPage("Meters", in: app)
+    _ = try locate("Practice meter", in: app)
+    try tap("Load more", in: app)
+    _ = try locate("Meter page belongs to another search", in: app)
+    try tap("Try again", in: app)
+    XCTAssertTrue(
+      controls("Updated practice meter", in: app).firstMatch.waitForExistence(timeout: 8),
+      "Rejected meter pagination did not restart at page one")
+    XCTAssertFalse(controls("Practice meter", in: app).firstMatch.exists)
+  }
+
   @MainActor private func visit(_ style: String) throws {
     let app = XCUIApplication()
     app.launchArguments = [
