@@ -3,7 +3,7 @@ import Foundation
 /// Filter dates include the start and exclude the end. Frequencies are in Hz.
 public struct Filter: Codable, Sendable {
   public enum Has: String, Codable, Sendable {
-    case audio, note, tag, favourite, correction, position
+    case audio, note, tag, favourite, correction, position, transcript
   }
   public enum MessageGroup: String, Codable, Sendable { case messages, pages, batches, reports }
 
@@ -91,6 +91,21 @@ public struct Filter: Codable, Sendable {
   public var kinds: [Kind]? { didSet { replace(.kinds, kinds) } }
   public var checks: [Check]? { didSet { replace(.checks, checks) } }
   public var has: [Has]? { didSet { replace(.has, has) } }
+  public enum CallVisibility: String, Codable, Sendable { case visible, hidden, all }
+  public var callVisibility: CallVisibility? {
+    didSet { replace(.wireCallVisibility, callVisibility) }
+  }
+
+  /// Add one condition without dropping newer viewer conditions in the same array.
+  public mutating func requireSpeech() {
+    guard has?.contains(.transcript) != true else { return }
+    let original = wire[Key.has.rawValue]?.value as? Value
+    has = (has ?? []) + [.transcript]
+    if case .array(let values) = original {
+      replace(.has, Value.array(values + [.string("transcript")]))
+    }
+  }
+
   public var fields: [Field]? { didSet { replace(.fields, fields) } }
   public var roles: [String]? { didSet { replace(.roles, roles) } }
   public var types: [String]? { didSet { replace(.types, types) } }
@@ -118,6 +133,8 @@ public struct Filter: Codable, Sendable {
       decoders
     case frameTypes, modulations, signalGroups, tags, from, to, frequencies
     case snrDb, levelDb, widthHz, seconds, encrypted, routine, messageGroup, mode
+    case callVisibility
+    case wireCallVisibility = "call_visibility"
     case wireFrameTypes = "frame_types"
     case wireSignalGroups = "signal_groups"
     case wireSnrDb = "snr_db"
@@ -169,6 +186,7 @@ public struct Filter: Codable, Sendable {
     kinds = choices(.kinds)
     checks = choices(.checks)
     has = choices(.has)
+    callVisibility = value(.callVisibility, .wireCallVisibility)
     fields = value(.fields)
     roles = value(.roles)
     types = value(.types)
@@ -210,16 +228,19 @@ public struct Search: Sendable {
   public var zone: String?
   public var filter: Filter
   public var limit: Int
+  /// Nil requests the viewer's default, including on older viewers without a sort echo.
+  public var sort: ResultOrder?
 
   public init(
     _ text: String = "", filter: Filter = Filter(), limit: Int = 50,
-    mode: Mode? = nil, zone: String? = nil
+    mode: Mode? = nil, zone: String? = nil, sort: ResultOrder? = nil
   ) {
     self.text = text
     self.filter = filter
     self.limit = limit
     self.selectedMode = mode
     self.zone = zone
+    self.sort = sort
   }
 
   func parameters() throws -> [String: String?] {
@@ -245,6 +266,7 @@ public struct Search: Sendable {
     guard (1...200).contains(limit) else { throw ViewerError.invalidRequest }
     var values = try parameters()
     values["limit"] = String(limit)
+    values["sort"] = sort?.rawValue
     values["after"] = after
     return values
   }
@@ -270,8 +292,9 @@ public struct Page<Element: Decodable & Sendable>: Decodable, Sendable {
   public let marker: String
   public let complete, loading, indexing: Bool
   public let empty: String?
-  public let notes: [String]
+  public internal(set) var notes: [String]
   public let searchedBackTo, refreshed: Date?
+  public let sort: String?
 }
 
 public struct Count: Decodable, Sendable {
@@ -287,7 +310,7 @@ public enum ListKind: String, Sendable {
 
 extension Viewer {
   public func search(_ query: Search = Search(), after: String? = nil) async throws -> Page<Hit> {
-    try await json("/api/v1/search", query.page(after))
+    try await orderedPage(query, in: .search, after: after)
   }
 
   /// Individual calls, including duplicate receptions. Use conversations for grouped playback.
@@ -304,7 +327,7 @@ extension Viewer {
   public func conversations(_ query: Search = Search(), after: String? = nil) async throws -> Page<
     ConversationCard
   > {
-    try await json("/api/v1/calls/conversations", query.page(after))
+    try await orderedPage(query, in: .conversations, after: after)
   }
 
   /// Continue a count with its own cursor, separate from the results cursor.

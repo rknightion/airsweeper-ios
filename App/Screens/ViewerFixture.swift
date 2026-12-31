@@ -24,16 +24,18 @@
       else { throw ViewerError.invalidRequest }
       if let reply = try guideResponse(for: url) { return reply }
       if let reply = try await ListLifecycleFixture.shared.reply(to: url) { return reply }
+      if let reply = FilterFixture.response(to: url) { return reply }
+      if let reply = await ConversationFixture.response(for: url) {
+        return (Data(reply.utf8), response)
+      }
+      if let reply = try await DownloadFixture.day.reply(for: url) { return (reply, response) }
+      if let reply = try MessagesDataFixture.reply(for: url) {
+        return (Data(reply.utf8), response)
+      }
       let reply: String
       switch url.path {
       case "/readyz": reply = #"{"status":"ready"}"#
-      case "/api/v1/search":
-        reply = """
-          {"items":[{"key":"sample","recording":"example","title":"Test call","type":"example",
-           "t":"2025-01-02T12:00:00Z","kind":"call","freq_hz":1000000,"checked":"none",
-           "encrypted":false,"identities":[],"tags":[]}],"filter":{},"marker":"start",
-           "complete":true,"loading":false,"indexing":false,"notes":[]}
-          """
+      case "/api/v1/search", "/api/v1/calls/conversations": reply = try orderReply(url)
       case "/api/v1/day":
         reply = """
           {"date":"2025-01-02","calendar":[],"from":"2025-01-02T00:00:00Z",
