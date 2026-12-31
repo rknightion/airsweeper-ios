@@ -46,6 +46,7 @@ public struct Hit: Located, Decodable {
   public let encrypted: Bool
   public let checked: Check
   public let sound: Bool?
+  public let unconfirmed: Bool?
   public let text, receiver, frameType, textState, payloadState: String?
   public let transcript: String?
   public let tags: [String]
@@ -77,9 +78,18 @@ public struct Part: Decodable, Sendable {
   public let parts: [Part]?
 }
 
+/// Present only when the viewer marked the decoded fields as unverified.
+public struct PartialDecode: Decodable, Sendable {
+  public let reason: String
+  public let corrected: Int?
+  public let fields: [String]?
+}
+
 public struct Item: Located, Decodable {
   public let key, recording, type: String
   public let moved, encrypted: Bool
+  public let unconfirmed: Bool?
+  public let partialDecode: PartialDecode?
   public let reason: String?
   public let kind: Kind
   public let texts: [TextPart]
