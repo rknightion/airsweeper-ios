@@ -44,7 +44,13 @@ struct DeviceListView: View {
           Text("No \(tab.rawValue) reported.")
         }
       }
-      ReadStatus(state: state) { fetch(append: append) }
+      ReadStatus(state: state) {
+        if case .http(_, let problem?) = state.error, problem.needsFreshPage {
+          fetch(append: false)
+        } else {
+          fetch(append: append)
+        }
+      }
     }
     .navigationTitle(tab.title)
     .reportChrome()
