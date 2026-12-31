@@ -1,0 +1,34 @@
+#if DEBUG
+  import AirsweeperKit
+  import Foundation
+
+  extension ViewerFixture {
+    static func orderReply(_ url: URL) throws -> String {
+      let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems
+      let order = items?.first { $0.name == "sort" }?.value ?? "newest"
+      guard ResultOrder(rawValue: order) != nil else { throw ViewerError.invalidRequest }
+      let filter = items?.first { $0.name == "filter" }?.value ?? "{}"
+      let speech = filter.contains("transcript")
+      let row: String
+      if url.path == "/api/v1/calls/conversations" {
+        row = """
+          "start":"2025-01-02T12:00:00Z","calls":4,"matching":2,"some_encrypted":false,
+          "sound":true,"speakers":[{"value":"Example A"},{"value":"Example B"}],
+          "members":[],"more_speakers":0,"transcribed":2,"first_words":"Example conversation"
+          """
+      } else {
+        row = """
+          "t":"2025-01-02T12:00:00Z","kind":"call","checked":"none",
+          "identities":[{"value":"Example speaker"}],"transcript":"done",
+          "text":"\(speech ? "Speech example" : "Example words")"
+          """
+      }
+      return """
+        {"items":[{"key":"sample","recording":"example","title":"Test call","type":"example",
+        "freq_hz":1000000,"encrypted":false,"tags":[],"seconds":12.5,\(row)}],
+        "filter":\(filter),"sort":"\(order)","marker":"start","complete":true,
+        "loading":false,"indexing":false,"notes":[]}
+        """
+    }
+  }
+#endif
