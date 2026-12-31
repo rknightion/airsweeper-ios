@@ -47,7 +47,7 @@ struct ItemView: View {
           Section("Identities") {
             ForEach(item.identities.indices, id: \.self) { index in
               let person = item.identities[index]
-              LabeledContent(person.role?.capitalized ?? "Identity", value: person.display)
+              EntityLink(identity: person)
             }
           }
         }

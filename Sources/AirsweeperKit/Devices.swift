@@ -37,6 +37,14 @@ public struct Devices: Decodable, Sendable {
     public let unit: String?
     public let readings: Int
     public let points: [Point]
+    public let buckets: [Bucket]?
+  }
+
+  /// A dense series may be returned as ranges instead of individual readings.
+  public struct Bucket: Decodable, Sendable {
+    public let t, until: Date
+    public let min, max: Double
+    public let samples: Int
   }
 
   public struct Point: Located, Decodable {
@@ -44,7 +52,13 @@ public struct Devices: Decodable, Sendable {
     public let t: Date
     public let checked: Check
     public let value: Double
-    public let breakBefore: Bool
+    private let reportedBreak: Bool?
+    public var breakBefore: Bool { reportedBreak ?? false }
+
+    private enum CodingKeys: String, CodingKey {
+      case key, recording, t, checked, value
+      case reportedBreak = "breakBefore"
+    }
   }
 }
 
