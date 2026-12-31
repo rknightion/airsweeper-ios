@@ -67,6 +67,9 @@ struct ItemEditView: View {
 
   var body: some View {
     Form {
+      EditSheetClose(disabled: submission.busy) {
+        if submission.uncertain { confirmClose = true } else { dismiss() }
+      }
       WriteStatus(submission: submission) {
         submission.retry(then: finishIfSaved)
       }
@@ -95,14 +98,6 @@ struct ItemEditView: View {
     }
     .navigationTitle(field.title)
     .navigationBarTitleDisplayMode(.inline)
-    .toolbar {
-      ToolbarItem(placement: .cancellationAction) {
-        Button("Close") {
-          if submission.uncertain { confirmClose = true } else { dismiss() }
-        }
-        .disabled(submission.busy)
-      }
-    }
     .interactiveDismissDisabled(submission.busy || submission.uncertain)
     .alert("Close without a confirmed save?", isPresented: $confirmClose) {
       Button("Close", role: .destructive) { dismiss() }
@@ -119,21 +114,21 @@ struct ItemEditView: View {
       Section {
         textField("Note")
       } footer: {
-        Text("Leave blank to remove the note.")
+        hint("Leave blank to remove the note.")
       }
     case .tag:
       Section {
         TextField("Tag name", text: $draft)
           .accessibilityIdentifier("viewer-edit-text")
       } footer: {
-        Text("Use up to 120 characters.")
+        hint("Use up to 120 characters.")
       }
     case .transcript(let transcript):
       Section("Automatic transcript") { Text(transcript.original).textSelection(.enabled) }
       Section {
         textField("Corrected transcript")
       } footer: {
-        Text("Leave blank to use the automatic transcript.")
+        hint("Leave blank to use the automatic transcript.")
       }
     case .name(_, let role, let value, _):
       Section(role == .radio ? "Radio" : "Talkgroup") { Text(value) }
@@ -141,7 +136,7 @@ struct ItemEditView: View {
         TextField("Name", text: $draft)
           .accessibilityIdentifier("viewer-edit-text")
       } footer: {
-        Text("Leave blank to remove the name.")
+        hint("Leave blank to remove the name.")
       }
     case .favourite(_, let enabled):
       Text(enabled ? "Star this item on the viewer." : "Remove this item’s star on the viewer.")
@@ -149,6 +144,13 @@ struct ItemEditView: View {
       Section("Manual tag") { Text(name) }
       Text("An automatic tag of the same name will stay on this item.")
     }
+  }
+
+  private func hint(_ text: LocalizedStringKey) -> some View {
+    Text(text)
+      .font(.footnote)
+      .foregroundStyle(Color.primary)
+      .fixedSize(horizontal: false, vertical: true)
   }
 
   private func textField(_ title: String) -> some View {
@@ -166,6 +168,45 @@ struct ItemEditView: View {
 
   private func finishIfSaved() {
     if case .confirmed = submission.result { dismiss() }
+  }
+}
+
+struct EditSheet<Content: View>: View {
+  let parentTypeSize: DynamicTypeSize
+  @ViewBuilder let content: () -> Content
+
+  var body: some View {
+    NavigationStack { content() }
+      .modifier(EditControlTint())
+      .transformEnvironment(\.dynamicTypeSize) { size in
+        // Presentation can start with the system size rather than the presenting view's size.
+        if parentTypeSize.isAccessibilitySize { size = max(size, parentTypeSize) }
+      }
+  }
+}
+
+struct EditSheetClose: View {
+  let disabled: Bool
+  let action: () -> Void
+
+  var body: some View {
+    Section {
+      Button(action: action) {
+        Label("Close", systemImage: "xmark").font(.body)
+      }
+      .disabled(disabled)
+    }
+  }
+}
+
+struct EditControlTint: ViewModifier {
+  @Environment(\.colorScheme) private var scheme
+
+  func body(content: Content) -> some View {
+    content.tint(
+      scheme == .dark
+        ? Color(red: 0.45, green: 0.75, blue: 1)
+        : Color(red: 0, green: 0.32, blue: 0.75))
   }
 }
 

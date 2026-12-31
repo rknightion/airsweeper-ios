@@ -51,7 +51,7 @@ struct WriteStatus: View {
           Text("The viewer may already have saved this change.")
           if canRetry { Button("Retry the same request", action: retry) }
           Text("Check Recent changes before making a new request.")
-            .foregroundStyle(.secondary)
+            .font(.subheadline)
         }
       default: EmptyView()
       }

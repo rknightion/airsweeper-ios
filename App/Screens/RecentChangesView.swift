@@ -5,6 +5,7 @@ struct RecentChangesView: View {
   let writable: Bool
   let onUndo: () -> Void
   @Environment(Library.self) private var library
+  @Environment(\.dynamicTypeSize) private var typeSize
   @State private var entries: [RecentEdits.Entry] = []
   @State private var next: UUID?
   @State private var state = ReadState<RecentEdits>()
@@ -14,7 +15,7 @@ struct RecentChangesView: View {
 
   var body: some View {
     List {
-      if writable { Text("Undo leaves later changes alone.").foregroundStyle(.secondary) }
+      if writable { Text("Undo leaves later changes alone.") }
       ReadStatus(state: state) { request = UUID() }
       if state.value != nil && entries.isEmpty { Text("No recent changes") }
       ForEach(entries) { entry in
@@ -27,7 +28,7 @@ struct RecentChangesView: View {
             Text(entry.change.at, style: .date).font(.subheadline)
             Text(entry.change.summary).font(.subheadline)
           }
-          .foregroundStyle(.primary)
+          .foregroundStyle(Color.primary)
           .accessibilityElement(children: .combine)
         }
         .accessibilityIdentifier("viewer-change-row")
@@ -36,10 +37,12 @@ struct RecentChangesView: View {
         Button("Show older changes") { load(append: true) }
       }
     }
+    .modifier(EditControlTint())
     .navigationTitle("Recent changes")
+    .navigationBarTitleDisplayMode(typeSize.isAccessibilitySize ? .inline : .automatic)
     .toolbar { Button("Refresh", systemImage: "arrow.clockwise") { load(append: false) } }
     .sheet(item: $selected) { entry in
-      NavigationStack {
+      EditSheet(parentTypeSize: typeSize) {
         ChangeDetailsView(entry: entry, writable: writable) {
           onUndo()
           load(append: false)
@@ -96,6 +99,9 @@ struct ChangeDetailsView: View {
 
   var body: some View {
     List {
+      EditSheetClose(disabled: submission.busy) {
+        if submission.uncertain { confirmClose = true } else { dismiss() }
+      }
       WriteStatus(submission: submission) {
         submission.retry(then: refreshAfterUndo)
       }
@@ -121,7 +127,7 @@ struct ChangeDetailsView: View {
               }
             }
             if change.counts.total - change.counts.failed > outcomes.count {
-              Text("Showing the first \(outcomes.count) results.").foregroundStyle(.secondary)
+              Text("Showing the first \(outcomes.count) results.").font(.subheadline)
             }
           }
         }
@@ -139,14 +145,6 @@ struct ChangeDetailsView: View {
     }
     .navigationTitle(entry.heading)
     .navigationBarTitleDisplayMode(.inline)
-    .toolbar {
-      ToolbarItem(placement: .cancellationAction) {
-        Button("Close") {
-          if submission.uncertain { confirmClose = true } else { dismiss() }
-        }
-        .disabled(submission.busy)
-      }
-    }
     .interactiveDismissDisabled(submission.busy || submission.uncertain)
     .confirmationDialog("Undo this change?", isPresented: $confirmUndo, titleVisibility: .visible) {
       Button("Undo this change", role: .destructive) {

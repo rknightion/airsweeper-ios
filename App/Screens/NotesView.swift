@@ -4,6 +4,7 @@ import SwiftUI
 struct NotesView: View {
   let id: ItemRef
   @Environment(Library.self) private var library
+  @Environment(\.dynamicTypeSize) private var typeSize
   @State private var state = ReadState<Edits>()
   @State private var detail = ReadState<Item>()
   @State private var request = UUID()
@@ -40,7 +41,7 @@ struct NotesView: View {
               ForEach(tags, id: \.id) { tag in
                 VStack(alignment: .leading, spacing: 4) {
                   Text(tag.name)
-                  if tag.automatic { Text("Automatic").font(.footnote).foregroundStyle(.secondary) }
+                  if tag.automatic { Text("Automatic").font(.footnote) }
                   if tag.manual && canWrite {
                     Button {
                       open(.removeTag(selected, name: tag.name))
@@ -66,7 +67,9 @@ struct NotesView: View {
         }
       }
     }
+    .modifier(EditControlTint())
     .navigationTitle("Notes and tags")
+    .navigationBarTitleDisplayMode(typeSize.isAccessibilitySize ? .inline : .automatic)
     .task(id: request) {
       await state.load { try await library.viewer.edits(id) }
       if state.value?.available == true && !Task.isCancelled {
@@ -74,7 +77,7 @@ struct NotesView: View {
       }
     }
     .sheet(item: $editor, onDismiss: refresh) { editor in
-      NavigationStack { ItemEditView(field: editor.field) }
+      EditSheet(parentTypeSize: typeSize) { ItemEditView(field: editor.field) }
     }
   }
 
@@ -100,7 +103,7 @@ struct NotesView: View {
               } label: {
                 VStack(alignment: .leading, spacing: 4) {
                   Text("Name \(role.rawValue)")
-                  Text(person.display).font(.footnote).foregroundStyle(.secondary)
+                  Text(person.display).font(.footnote).foregroundStyle(Color.primary)
                 }
               }
               .accessibilityIdentifier("viewer-name-\(role.rawValue)-\(index)")
