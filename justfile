@@ -57,8 +57,9 @@ test-app:
     print(next(d["udid"] for runtime in sorted(devices, reverse=True) if ".iOS-" in runtime
                for d in devices[runtime] if d["name"].startswith("iPhone")))')
     result=$(mktemp -d)/Tabs.xcresult
+    # Match SwiftPM's single simulator slice. The generic build above still checks all architectures.
     xcodebuild test -project App/Airsweeper.xcodeproj -scheme Airsweeper -configuration Debug \
-      -destination "platform=iOS Simulator,id=$device" -derivedDataPath .build/app \
+      -destination "platform=iOS Simulator,id=$device" -derivedDataPath .build/app ONLY_ACTIVE_ARCH=YES \
       -parallel-testing-enabled NO -resultBundlePath "$result" CODE_SIGNING_ALLOWED=NO || status=$?
     xcrun xcresulttool export attachments --path "$result" --output-path .build/screenshots
     if [[ ${status:-0} != 0 ]]; then exit "$status"; fi
