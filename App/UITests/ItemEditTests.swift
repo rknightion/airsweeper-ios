@@ -1,0 +1,152 @@
+import UniformTypeIdentifiers
+import XCTest
+
+final class ItemEditTests: XCTestCase {
+  @MainActor func testLightEditScreens() { visitEditors("light") }
+  @MainActor func testDarkEditScreens() { visitEditors("dark") }
+  @MainActor func testLargestTextEditScreens() { visitEditors("largest") }
+
+  @MainActor func testConflictShowsBothVersionsBeforeReplacement() {
+    let app = launch("light", scenario: "conflict")
+    defer { app.terminate() }
+    guard openNotes(app), tap("Edit note", in: app), tap("Save change", in: app) else { return }
+    guard see("Note from the viewer", in: app), see("Note from the phone", in: app) else { return }
+    capture(app, "edits-conflict")
+    guard tap("Replace viewer version", in: app) else { return }
+    XCTAssertTrue(app.navigationBars["Notes and tags"].waitForExistence(timeout: 10))
+    XCTAssertTrue(app.staticTexts["Note from the phone"].exists)
+  }
+
+  @MainActor func testLostStarReplyAndUndo() {
+    let app = launch("light", scenario: "lost-reply")
+    defer { app.terminate() }
+    guard openNotes(app), tap("Star on viewer", in: app), tap("Save change", in: app),
+      see("The viewer may already have saved this change.", in: app)
+    else { return }
+    XCTAssertFalse(app.buttons["Save change"].exists)
+    guard tap("Retry the same request", in: app),
+      app.navigationBars["Notes and tags"].waitForExistence(timeout: 10)
+    else {
+      XCTFail("The saved star was not confirmed")
+      return
+    }
+    XCTAssertTrue(app.buttons["Remove viewer star"].waitForExistence(timeout: 10))
+    guard tap("Recent changes", in: app) else { return }
+    let rows = app.buttons.matching(identifier: "viewer-change-row")
+    XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 10))
+    XCTAssertEqual(rows.count, 2, "The history should contain one star and the original note")
+    rows.firstMatch.tap()
+    guard tap("Undo change", in: app), tap("Undo this change", in: app),
+      see("1 of 1 undone", in: app)
+    else { return }
+    XCTAssertFalse(app.buttons["Undo change"].exists)
+  }
+
+  @MainActor func testReadOnlyViewerShowsEditsButNotWriteControls() {
+    let app = launch("light", scenario: "read-only")
+    defer { app.terminate() }
+    guard openNotes(app), see("Note from the phone", in: app), see("Example tag", in: app) else {
+      return
+    }
+    for action in ["Star on viewer", "Edit note", "Add tag", "Remove manual tag: Example tag"] {
+      XCTAssertFalse(app.buttons[action].exists, action)
+    }
+    guard find(app.buttons["Recent changes"], in: app) else { return }
+    XCTAssertFalse(app.buttons["Correct transcript"].exists)
+    XCTAssertFalse(app.buttons["viewer-name-radio-0"].exists)
+    XCTAssertFalse(app.buttons["viewer-name-talkgroup-1"].exists)
+    guard tap("Recent changes", in: app),
+      find(app.buttons.matching(identifier: "viewer-change-row").firstMatch, in: app)
+    else { return }
+    app.buttons.matching(identifier: "viewer-change-row").firstMatch.tap()
+    XCTAssertTrue(app.navigationBars["Note"].waitForExistence(timeout: 10))
+    guard see("1 of 1 changed", in: app) else { return }
+    XCTAssertFalse(app.buttons["Undo change"].exists)
+  }
+
+  @MainActor private func visitEditors(_ style: String) {
+    let app = launch(style)
+    defer { app.terminate() }
+    guard openNotes(app), find(app.buttons["Edit note"], in: app) else { return }
+    capture(app, "\(style)-edits-notes")
+    for (button, title, photo) in [
+      ("Edit note", "Edit note", "note"), ("Add tag", "Add tag", "tag"),
+      ("Correct transcript", "Correct transcript", "transcript"),
+      ("viewer-name-radio-0", "Name radio", "radio"),
+      ("viewer-name-talkgroup-1", "Name talkgroup", "talkgroup"),
+    ] {
+      guard tap(button, in: app) else { return }
+      XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 10), title)
+      capture(app, "\(style)-edits-\(photo)")
+      if style == "light" && photo == "note" {
+        XCTAssertNoThrow(try app.performAccessibilityAudit())
+      }
+      guard tap("Close", in: app) else { return }
+      XCTAssertTrue(app.navigationBars["Notes and tags"].waitForExistence(timeout: 10))
+    }
+    guard tap("Recent changes", in: app) else { return }
+    let first = app.buttons.matching(identifier: "viewer-change-row").firstMatch
+    guard find(first, in: app) else { return }
+    capture(app, "\(style)-edits-history")
+    if style == "light" { XCTAssertNoThrow(try app.performAccessibilityAudit()) }
+    first.tap()
+    XCTAssertTrue(app.navigationBars["Note"].waitForExistence(timeout: 10))
+    guard see("1 of 1 changed", in: app) else { return }
+    capture(app, "\(style)-edits-change")
+  }
+
+  @MainActor private func launch(_ style: String, scenario: String? = nil) -> XCUIApplication {
+    let app = XCUIApplication()
+    app.launchArguments = [
+      "-fixture-\(style)", "-fixture-edits", "-AppleLanguages", "(en)", "-AppleLocale", "en_GB",
+    ]
+    if let scenario { app.launchArguments.append("-edits-\(scenario)") }
+    app.launchEnvironment["TZ"] = "UTC"
+    app.launch()
+    return app
+  }
+
+  @MainActor private func openNotes(_ app: XCUIApplication) -> Bool {
+    let call = app.descendants(matching: .any)
+      .matching(NSPredicate(format: "label CONTAINS %@", "Edit fixture call")).firstMatch
+    guard find(call, in: app) else { return false }
+    call.tap()
+    guard tap("Viewer notes and tags", in: app) else { return false }
+    return see("Note from the phone", in: app)
+  }
+
+  @MainActor private func tap(_ label: String, in app: XCUIApplication) -> Bool {
+    let element = app.buttons[label].firstMatch
+    guard find(element, in: app) else { return false }
+    element.tap()
+    return true
+  }
+
+  @MainActor private func see(_ text: String, in app: XCUIApplication) -> Bool {
+    let element = app.descendants(matching: .any)
+      .matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+    return find(element, in: app)
+  }
+
+  @MainActor private func find(_ element: XCUIElement, in app: XCUIApplication) -> Bool {
+    if element.waitForExistence(timeout: 3) && element.isHittable { return true }
+    // SwiftUI lazily exposes off-screen rows. Scroll both ways after dismissing an editor.
+    for up in [true, false, true] {
+      for _ in 0..<5 {
+        if element.exists && element.isHittable { return true }
+        if up { app.swipeUp() } else { app.swipeDown() }
+      }
+    }
+    if element.exists && element.isHittable { return true }
+    XCTFail("Could not find a hittable \(element): \(app.debugDescription)")
+    return false
+  }
+
+  @MainActor private func capture(_ app: XCUIApplication, _ name: String) {
+    let image = XCTAttachment(
+      data: app.screenshot().pngRepresentation, uniformTypeIdentifier: UTType.png.identifier)
+    image.name = "\(name).png"
+    image.lifetime = .keepAlways
+    add(image)
+  }
+}
