@@ -1,0 +1,120 @@
+import UniformTypeIdentifiers
+import XCTest
+
+final class MediaScreenTests: XCTestCase {
+  @MainActor func testLight() throws { try visit("light") }
+  @MainActor func testDark() throws { try visit("dark") }
+  @MainActor func testLargestText() throws { try visit("largest") }
+
+  @MainActor func testMissingPicture() throws {
+    let app = launch("light")
+    defer { app.terminate() }
+    try tap(label("Example missing picture", in: app), in: app)
+    try tap(element("item-picture", in: app), in: app)
+    XCTAssertTrue(app.staticTexts["Picture unavailable"].waitForExistence(timeout: 15))
+    XCTAssertFalse(element("decoded-picture", in: app).exists)
+  }
+
+  @MainActor private func visit(_ style: String) throws {
+    let app = launch(style)
+    defer { app.terminate() }
+
+    try tap(label("Example raster", in: app), in: app)
+    try tap(element("item-picture", in: app), in: app)
+    try require(element("decoded-picture", in: app).waitForExistence(timeout: 15), "No picture")
+    app.buttons["Zoom in"].tap()
+    XCTAssertEqual(element("picture-zoom", in: app).value as? String, "200%")
+    capture(app, "\(style)-picture")
+    if style == "light" { XCTAssertNoThrow(try app.performAccessibilityAudit()) }
+    app.navigationBars.buttons.firstMatch.tap()
+    app.navigationBars.buttons.firstMatch.tap()
+
+    let search = app.searchFields.firstMatch
+    try tap(search, in: app, scrollDown: true)
+    search.typeText("type:example\n")
+    try require(label("Example position", in: app).waitForExistence(timeout: 15), "No filtered hit")
+    try tap(element("filtered-position-map", in: app), in: app)
+
+    let notice = element("map-privacy-notice", in: app)
+    try require(notice.waitForExistence(timeout: 15), "No privacy notice before map consent")
+    XCTAssertTrue(notice.label.contains("map service receives the area shown"))
+    let map = element("sample-position-map", in: app)
+    XCTAssertFalse(map.exists)
+    capture(app, "\(style)-map-consent")
+    if style == "light" { XCTAssertNoThrow(try app.performAccessibilityAudit()) }
+    try tap(app.buttons["Show Apple map"], in: app)
+    try reveal(map, in: app, scrollDown: true)
+    XCTAssertEqual(map.value as? String, "1 pin")
+    capture(app, "\(style)-filtered-map")
+
+    if style == "light" {
+      try tap(app.buttons["Load more positions"], in: app)
+      try reveal(label("Earlier sample position", in: app), in: app)
+      try reveal(map, in: app, scrollDown: true)
+      XCTAssertEqual(map.value as? String, "2 pins")
+    }
+    try tap(app.buttons["Hide Apple map"], in: app)
+    XCTAssertFalse(map.exists)
+    try tap(label("Filtered sample position", in: app), in: app)
+    try tap(element("item-position-map", in: app), in: app)
+    try require(notice.waitForExistence(timeout: 15), "Consent must not carry to another map")
+    XCTAssertFalse(map.exists)
+    try tap(app.buttons["Show Apple map"], in: app)
+    try reveal(map, in: app, scrollDown: true)
+    XCTAssertEqual(map.value as? String, "1 pin")
+    capture(app, "\(style)-item-position")
+  }
+
+  @MainActor private func launch(_ style: String) -> XCUIApplication {
+    let app = XCUIApplication()
+    app.launchArguments = [
+      "-fixture-\(style)", "-media-fixture", "-AppleLanguages", "(en)", "-AppleLocale", "en_GB",
+    ]
+    app.launchEnvironment["TZ"] = "UTC"
+    app.launch()
+    return app
+  }
+
+  @MainActor private func reveal(
+    _ target: XCUIElement, in app: XCUIApplication, scrollDown: Bool = false
+  ) throws {
+    if !target.exists { _ = target.waitForExistence(timeout: 5) }
+    for _ in 0..<5 where !target.isHittable {
+      if scrollDown { app.swipeDown() } else { app.swipeUp() }
+    }
+    try require(target.isHittable, "Not visible: \(target)\n\(app.debugDescription)")
+  }
+
+  @MainActor private func tap(
+    _ target: XCUIElement, in app: XCUIApplication, scrollDown: Bool = false
+  ) throws {
+    try reveal(target, in: app, scrollDown: scrollDown)
+    target.tap()
+  }
+
+  @MainActor private func require(_ condition: Bool, _ message: @autoclosure () -> String) throws {
+    guard condition else {
+      XCTFail(message())
+      throw MissingElement()
+    }
+  }
+
+  private struct MissingElement: Error {}
+
+  @MainActor private func element(_ id: String, in app: XCUIApplication) -> XCUIElement {
+    app.descendants(matching: .any).matching(identifier: id).firstMatch
+  }
+
+  @MainActor private func label(_ title: String, in app: XCUIApplication) -> XCUIElement {
+    app.descendants(matching: .any)
+      .matching(NSPredicate(format: "label CONTAINS %@", title)).firstMatch
+  }
+
+  @MainActor private func capture(_ app: XCUIApplication, _ name: String) {
+    let attachment = XCTAttachment(
+      data: app.screenshot().pngRepresentation, uniformTypeIdentifier: UTType.png.identifier)
+    attachment.name = "media-\(name).png"
+    attachment.lifetime = .keepAlways
+    add(attachment)
+  }
+}
