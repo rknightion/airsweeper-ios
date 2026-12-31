@@ -19,6 +19,7 @@ struct SearchRows: View {
   @State private var positions: [ItemRef: CGRect] = [:]
   @State private var viewport = CGRect.zero
   @State private var alignment = UnitPoint.center
+  @State private var unheardOnly = false
 
   private var active: Bool { visible && phase == .active }
 
@@ -67,10 +68,17 @@ struct SearchRows: View {
               work.send(.refresh(nil, keepPosition: false))
             }
           }
-          total(page).foregroundStyle(.primary)
+          let rows = page.listeningRows(unheardOnly: unheardOnly, heard: library.listening.heard)
+          total(page, shown: rows.count).foregroundStyle(.primary)
           if page.indexing { Text("The viewer is still indexing. Refresh for the latest results.") }
           ForEach(page.notes.indices, id: \.self) { index in Text(page.notes[index]) }
-          ForEach(page.rows) { row in
+          ListListeningControls(page: page, unheardOnly: $unheardOnly)
+          if unheardOnly && rows.isEmpty && !page.rows.isEmpty && page.after == nil
+            && !page.indexing
+          {
+            Text("No unheard calls in these results.")
+          }
+          ForEach(rows) { row in
             result(row, query: page.query)
               .id(row.id)
               .onGeometryChange(for: CGRect.self) { geometry in
@@ -158,10 +166,10 @@ struct SearchRows: View {
       NavigationLink {
         ItemView(id: hit.id)
       } label: {
-        HitLabel(hit: hit)
+        ListeningHitLabel(hit: hit)
       }
       .swipeActions(edge: .leading, allowsFullSwipe: false) {
-        if hit.kind == .call && hit.sound == true && !hit.encrypted { PlayButton(id: hit.id) }
+        if hit.canQueue { PlayButton(id: hit.id, channel: hit.freqHz) }
       }
     case .group(let group):
       NavigationLink {
@@ -172,8 +180,8 @@ struct SearchRows: View {
     }
   }
 
-  private func total(_ page: ResultsList) -> Text {
-    let shown = page.rows.count
+  private func total(_ page: ResultsList, shown: Int) -> Text {
+    if unheardOnly { return Text("\(shown) unheard calls loaded") }
     // Keep a single list row when the text changes from a provisional total to an exact one.
     switch state.count?.state {
     case "exact":
@@ -194,7 +202,7 @@ struct SearchRows: View {
   }
 
   @ViewBuilder private func more(_ page: ResultsList) -> some View {
-    if let cursor = page.after, state.error == nil {
+    if let cursor = page.after, state.error == nil, state.updateRequired == nil {
       if let edge = page.searchedBackTo {
         Text("Searched back to \(edge.formatted())").foregroundStyle(.secondary)
       }

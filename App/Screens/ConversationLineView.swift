@@ -5,6 +5,7 @@ struct ConversationLineView: View {
   let line: ConversationLine
   let selected: Bool
   let playing: Bool
+  let heard: Bool
   let playFromHere: (() -> Void)?
 
   var body: some View {
@@ -57,7 +58,10 @@ struct ConversationLineView: View {
     details.append(call.preview)
     let description = Text(details.joined(separator: "\n"))
 
-    let status = [playing ? "Now playing" : nil, selected ? "Selected call" : nil].compactMap { $0 }
+    let status = [
+      playing ? "Now playing" : nil, selected ? "Selected call" : nil, heard ? "Heard" : nil,
+    ]
+    .compactMap { $0 }
     if status.isEmpty { return Text("\(speaker)\n\(description)") }
     return Text("\(Text(status.joined(separator: "\n")))\n\(speaker)\n\(description)")
   }

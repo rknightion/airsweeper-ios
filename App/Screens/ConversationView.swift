@@ -53,6 +53,7 @@ struct ConversationView: View {
             ConversationLineView(
               line: line, selected: window.focus.map(line.contains) == true,
               playing: player.current.map(line.contains) == true,
+              heard: line.receptions.contains { library.listening.heard.contains($0.id) },
               playFromHere: window.later > 0 || lastPlayable.map { index <= $0 } == true
                 ? { play(window, from: line.reception.id) } : nil
             )
@@ -95,7 +96,7 @@ struct ConversationView: View {
           try Task.checkCancellation()
           guard self.pending == pending else { return }
           if let plan = window.playback(from: pending.from, using: library.viewer) {
-            player.start(plan, using: library.viewer)
+            player.start(plan, using: library.viewer, history: library.listening)
             return
           }
           guard window.later > 0 else {
@@ -125,7 +126,7 @@ struct ConversationView: View {
     if call != nil || window.earlier == 0,
       let plan = window.playback(from: call, using: library.viewer)
     {
-      player.start(plan, using: library.viewer)
+      player.start(plan, using: library.viewer, history: library.listening)
     } else {
       pending = PlayRequest(from: call)
     }

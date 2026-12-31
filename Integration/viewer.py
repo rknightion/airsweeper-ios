@@ -12,8 +12,6 @@ from tempfile import TemporaryDirectory
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
-from protected_viewer import protected
-
 # just test-viewer runs this in the supplied viewer source tree.
 sys.path.insert(0, str(Path.cwd()))
 
@@ -21,6 +19,8 @@ from airsweeper import listen_conversations
 from airsweeper.viewer import migrate, refresh
 from airsweeper.viewer.db import Database
 from airsweeper.viewer.refresh import day
+from cleaning_fixture import viewer_with_cleaner
+from protected_viewer import protected
 from tests.viewer import data
 from tests.viewer.data import servers
 
@@ -85,7 +85,7 @@ def run(folder: Path, dsn: str) -> None:
         data.fill(pg, folder, late=True)
     asyncio.run(index(dsn))
     with (
-        servers.viewer(folder, reader, roots, edit=dsn) as address,
+        viewer_with_cleaner(folder, reader, roots, edit=dsn) as address,
         protected(folder, reader, roots) as auth,
     ):
         if not ipaddress.ip_address(urlsplit(address).hostname).is_loopback:

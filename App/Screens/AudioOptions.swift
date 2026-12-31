@@ -17,7 +17,7 @@ struct AudioOptions: View {
           Text(sound.original.message ?? "Audio unavailable")
           Button("Check again") { request = UUID() }
         }
-        if sound.cleaned.available { PlayButton(id: id, copy: .cleaned) }
+        CleanedCopyControl(id: id, state: sound)
       }
     }
     .buttonStyle(.bordered)
