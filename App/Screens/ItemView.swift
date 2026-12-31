@@ -13,6 +13,11 @@ struct ItemView: View {
       if let item = detail.value {
         Section {
           if item.moved { Text("The viewer updated this item.") }
+          if item.unconfirmed == true { Label("Unconfirmed", systemImage: "questionmark.circle") }
+          if item.partialDecode != nil {
+            Label(
+              "Partly decoded. The fields are unverified.", systemImage: "exclamationmark.triangle")
+          }
           if item.encrypted { Label(item.reason ?? "Encrypted", systemImage: "lock") }
           if item.kind == .call {
             if !item.encrypted { AudioOptions(id: item.id).id(item.id) }

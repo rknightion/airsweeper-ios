@@ -11,6 +11,7 @@ struct HitLabel: View {
       Text(hit.t.formatted(date: .abbreviated, time: .standard))
       Text("\(hit.kind.rawValue.capitalized) · \(frequencyLabel(hit.freqHz))")
         .foregroundStyle(colorScheme == .light ? Color.primary.opacity(0.7) : Color.secondary)
+      if hit.unconfirmed == true { Label("Unconfirmed", systemImage: "questionmark.circle") }
       if hit.encrypted {
         Label("Encrypted", systemImage: "lock")
       } else {
