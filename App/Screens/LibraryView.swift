@@ -15,10 +15,14 @@ struct LibraryView: View {
 
   var body: some View {
     TabView {
-      Results(calls: false).tabItem { Label("Search", systemImage: "magnifyingglass") }
-      Results(calls: true).tabItem { Label("Calls", systemImage: "waveform") }
-      NavigationStack { DayView() }.tabItem { Label("Day", systemImage: "calendar") }
-      NavigationStack { AlertsView(unread: $unread) }.tabItem {
+      Results(calls: false).withMiniPlayer().tabItem {
+        Label("Search", systemImage: "magnifyingglass")
+      }
+      Results(calls: true).withMiniPlayer().tabItem { Label("Calls", systemImage: "waveform") }
+      NavigationStack { DayView() }.withMiniPlayer().tabItem {
+        Label("Day", systemImage: "calendar")
+      }
+      NavigationStack { AlertsView(unread: $unread) }.withMiniPlayer().tabItem {
         Label("Alerts", systemImage: "bell")
       }
       .badge(unread)
@@ -31,7 +35,7 @@ struct LibraryView: View {
               Label("Server settings", systemImage: "gear")
             }
           }
-      }.tabItem { Label("Saved", systemImage: "bookmark") }
+      }.withMiniPlayer().tabItem { Label("Saved", systemImage: "bookmark") }
     }
     .task(id: phase) {
       guard phase == .active else { return }
@@ -43,42 +47,15 @@ struct LibraryView: View {
       }
     }
     .environment(library)
-    .safeAreaInset(edge: .bottom) {
-      if player.hasItem || player.preparing {
-        HStack {
-          if player.preparing || player.waiting {
-            Text("Buffering")
-          } else if player.total > 1 {
-            Text("Call \(player.index + 1) of \(player.total)")
-          } else {
-            Text("Call")
-          }
-          Spacer()
-          Button {
-            player.toggle()
-          } label: {
-            Label(
-              player.paused ? "Play" : "Pause",
-              systemImage: player.paused ? "play.fill" : "pause.fill")
-          }
-          .disabled(player.preparing)
-          if player.canAdvance {
-            Button("Next call", systemImage: "forward.end.fill") { player.advance() }
-          }
-          Button {
-            player.stop()
-          } label: {
-            Label("Stop", systemImage: "stop.fill")
-          }
+    #if DEBUG
+      .task {
+        if ViewerFixture.selected != nil
+          && ProcessInfo.processInfo.arguments.contains("-player-queue")
+        {
+          player.start(PlayerFixture.queue, using: PlayerFixture.viewer)
         }
-        .labelStyle(.iconOnly)
-        .buttonStyle(.bordered)
-        .controlSize(.large)
-        .padding(.horizontal)
-        .padding(.vertical, 6)
-        .background(.bar)
       }
-    }
+    #endif
     .alert(
       "Playback stopped",
       isPresented: Binding(
