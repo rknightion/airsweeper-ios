@@ -1,0 +1,183 @@
+import AirsweeperKit
+import CryptoKit
+import SwiftUI
+
+/// Scope by the opaque profile identifier AND origin. Neither is a filename.
+func downloadDirectory(server: Server, profile: UUID) -> URL {
+  let scope = profile.uuidString + ":" + server.url.absoluteString
+  let digest = SHA256.hash(data: Data(scope.utf8)).map { String(format: "%02x", $0) }.joined()
+  return URL.applicationSupportDirectory.appending(path: "Downloads").appending(path: digest)
+}
+
+enum DownloadRequest {
+  case calls([OfflineCall])
+  case conversation(ItemRef, Search)
+
+  static func firstCalls(_ list: ResultsList) -> [OfflineCall] {
+    Array(
+      list.rows.lazy.compactMap { row -> OfflineCall? in
+        guard case .item(let hit) = row else { return nil }
+        return OfflineCall(hit: hit)
+      }.prefix(10))
+  }
+
+  func resolve(using viewer: Viewer) async throws -> [OfflineCall] {
+    switch self {
+    case .calls(let calls): return calls
+    case .conversation(let id, let query):
+      let list = try await CallList(id, query: query).load(.around, using: viewer)
+      let all = try await list.complete(using: viewer)
+      return all.calls.compactMap { OfflineCall(call: $0) }
+    }
+  }
+}
+
+struct OfflineSummary: View {
+  let store: OfflineStore
+  @State private var day: OfflineDay?
+
+  var body: some View {
+    Section {
+      if let day {
+        Text("Old Day summary · \(day.date)").font(.headline)
+        Text("Saved \(day.saved.formatted()). Counts may have changed.")
+        LabeledContent("Recordings", value: day.recordings.formatted())
+        LabeledContent("Incomplete", value: day.incomplete.formatted())
+        LabeledContent("Time covered", value: Duration.seconds(day.seconds).formatted())
+        LabeledContent("Calls", value: day.calls.formatted())
+        LabeledContent("Messages", value: day.messages.formatted())
+        LabeledContent("Signals", value: day.signals.formatted())
+        LabeledContent("Frames", value: day.frames.formatted())
+        LabeledContent("Positions", value: day.positions.formatted())
+      } else {
+        Text("No Day summary saved.")
+      }
+    }.task { day = try? await store.summary() }
+  }
+}
+
+/// Opening the screen only reads the index. Requests (including conversation
+/// pagination) start on a separate tap and cancel on leaving the screen.
+struct DownloadsView: View {
+  let store: OfflineStore
+  let request: DownloadRequest?
+  let play: ([OfflineFile]) -> Void
+  @Environment(Library.self) private var library
+  @Environment(CallPlayer.self) private var player
+  @State private var files: [OfflineFile] = []
+  @State private var selection: [ItemRef] = []
+  @State private var job: Task<Void, Never>?
+  @State private var progress = ""
+  @State private var message = ""
+  @State private var confirm = false
+  @State private var revision = UUID()
+
+  private var ready: [OfflineFile] { files.filter { $0.url != nil } }
+  private var ordered: [OfflineFile] {
+    let lookup = Dictionary(ready.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    return selection.compactMap { lookup[$0] }
+  }
+  private var used: String {
+    ByteCountFormatter.string(
+      fromByteCount: Int64(files.reduce(0) { $0 + $1.bytes }), countStyle: .file)
+  }
+
+  var body: some View {
+    List {
+      Section {
+        if let job {
+          Text(progress)
+          Button("Pause downloads") { job.cancel() }
+        } else if let request {
+          Button("Download now", systemImage: "arrow.down.circle") { begin(request) }
+        }
+        if !message.isEmpty { Text(message) }
+        Text(
+          "\(used) of 250 MB for this server. Stay here while downloading. Saved details may be out of date."
+        )
+        if ordered.count > 1 {
+          Button("Play selection offline", systemImage: "play.fill") { play(ordered) }
+        }
+        if ready.count > 1 {
+          Button("Play all offline", systemImage: "play.fill") { play(ready) }
+        }
+        Button("Remove all downloads and Day summary", role: .destructive) { confirm = true }
+          .disabled(job != nil)
+      }
+      ForEach(files) { file in
+        Section {
+          VStack(alignment: .leading) {
+            Text(file.call.type).font(.headline)
+            Text(file.call.time)
+            Text(file.call.frequency)
+            Text(file.call.length)
+          }.accessibilityElement(children: .combine)
+          if file.url != nil {
+            if player.current == file.id { Text("Current call") }
+            Button("Play offline", systemImage: "play.fill") { play([file]) }
+              .accessibilityHint(file.call.time)
+          } else {
+            ProgressView(value: Double(file.bytes), total: Double(file.total))
+            Button("Resume download") { begin(.calls([file.call])) }
+              .disabled(job != nil).accessibilityHint(file.call.time)
+          }
+        }
+      }
+      OfflineSummary(store: store).id(revision)
+    }
+    .navigationTitle("Downloads")
+    .task { await refresh() }
+    .onDisappear { job?.cancel() }
+    .confirmationDialog("Remove this server’s offline files?", isPresented: $confirm) {
+      Button("Remove all", role: .destructive) {
+        player.stop()
+        job = Task {
+          defer { job = nil }
+          do {
+            try await store.removeAll()
+            selection = []
+            message = "Downloads removed."
+            revision = UUID()
+          } catch { message = "Could not remove downloads. Try again." }
+          await refresh()
+        }
+      }
+    }
+  }
+
+  private func refresh() async {
+    do { files = try await store.files() } catch {
+      message = "Could not read downloads. Unlock the phone and try again."
+    }
+  }
+
+  private func begin(_ request: DownloadRequest) {
+    guard job == nil else { return }
+    message = ""
+    progress = "Checking calls…"
+    job = Task {
+      defer { job = nil }
+      do {
+        let calls = try await request.resolve(using: library.viewer)
+        selection = calls.map(\.id)
+        var unavailable = 0
+        for (index, call) in calls.enumerated() {
+          try Task.checkCancellation()
+          progress = "Downloading \(index + 1) of \(calls.count)"
+          do { try await store.download(call) } catch ViewerError.http(404, _), ViewerError.http(
+            410, _)
+          { unavailable += 1 }
+          await refresh()
+        }
+        message = "\(calls.count - unavailable) ready offline. \(unavailable) unavailable."
+      } catch is CancellationError { message = "Paused. Resume to continue." } catch DownloadFailure
+        .limit
+      { message = "Not enough space. Remove downloads and try again." } catch ViewerError.http(
+        401, _), ViewerError.http(403, _)
+      { message = "Download refused. Check server access." } catch {
+        message = "Download interrupted or audio changed. Try again."
+      }
+      await refresh()
+    }
+  }
+}
