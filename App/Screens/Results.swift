@@ -48,7 +48,17 @@ struct Results: View {
               : {
                 filters = SearchOptions()
                 submit()
-              }
+              },
+            chips: filters.chips,
+            removeChip: {
+              filters.removeChip($0)
+              submit()
+            },
+            useSuggestedDates: {
+              filters.useSuggestedDates($0)
+              // Retry the query the viewer refused, not any unsubmitted text in the field.
+              revision = UUID()
+            }
           )
           .id(scope)
           .id(revision)

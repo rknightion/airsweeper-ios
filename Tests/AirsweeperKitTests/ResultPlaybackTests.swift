@@ -27,6 +27,14 @@ private actor PageReads {
   func append(_ cursor: String) { cursors.append(cursor) }
 }
 
+private func playbackQuery() throws -> Search {
+  var options = SearchOptions()
+  options.typeChoices = [FilterChoice("sample", title: "Example type")]
+  options.frequencyMHz = "1"
+  return try options.search("example words", scope: .calls)
+    .ordered(.longest, scope: .calls, speech: true)
+}
+
 private func orderedViewer(_ reads: PageReads, badMarker: Bool = false, loop: Bool = false) throws
   -> Viewer
 {
@@ -37,7 +45,13 @@ private func orderedViewer(_ reads: PageReads, badMarker: Bool = false, loop: Bo
     let decoded: Filter = try Viewer.decode(Data(filter.utf8))
     #expect(
       url.path == "/api/v1/search" && args.contains(URLQueryItem(name: "sort", value: "longest")))
+    #expect(args.contains(URLQueryItem(name: "q", value: "example words")))
     #expect(decoded.has == [.transcript] && decoded.kinds == [.call] && decoded.types == ["sample"])
+    if case .exact(let hz, 0)? = decoded.frequencies?.first {
+      #expect(hz == 1_000_000)
+    } else {
+      Issue.record("Playback dropped the selected frequency")
+    }
     let cursor = args.first { $0.name == "after" }?.value ?? "first"
     await reads.append(cursor)
     let rows: [String]
@@ -69,10 +83,7 @@ private func orderedViewer(_ reads: PageReads, badMarker: Bool = false, loop: Bo
   @MainActor @Test func currentSnapshotThenDemandPagedInOrder() async throws {
     let reads = PageReads()
     let viewer = try orderedViewer(reads)
-    var query = Search(sort: .longest)
-    query.filter.requireSpeech()
-    query.filter.types = ["sample"]
-    let snapshot = try await ResultsList(query, scope: .calls).next(using: viewer)
+    let snapshot = try await ResultsList(playbackQuery(), scope: .calls).next(using: viewer)
     let playback = ResultPlayback(snapshot, using: viewer, excluding: [call("d"), call("7")])
     let feed = playback.updates
     #expect(await reads.cursors == ["first"])
@@ -88,10 +99,7 @@ private func orderedViewer(_ reads: PageReads, badMarker: Bool = false, loop: Bo
   @MainActor @Test func cancelledDemandDoesNotReadMorePages() async throws {
     let reads = PageReads()
     let viewer = try orderedViewer(reads)
-    var query = Search(sort: .longest)
-    query.filter.requireSpeech()
-    query.filter.types = ["sample"]
-    let snapshot = try await ResultsList(query, scope: .calls).next(using: viewer)
+    let snapshot = try await ResultsList(playbackQuery(), scope: .calls).next(using: viewer)
     let feed = ResultPlayback(snapshot, using: viewer).updates
     #expect(try await Playback.nextBatch(from: feed) == [call("a")])
     let demand = Task { try await Playback.nextBatch(from: feed) }
@@ -104,10 +112,7 @@ private func orderedViewer(_ reads: PageReads, badMarker: Bool = false, loop: Bo
   func invalidContinuationDoesNotRestartTheList(loop: Bool) async throws {
     let reads = PageReads()
     let viewer = try orderedViewer(reads, badMarker: !loop, loop: loop)
-    var query = Search(sort: .longest)
-    query.filter.requireSpeech()
-    query.filter.types = ["sample"]
-    let snapshot = try await ResultsList(query, scope: .calls).next(using: viewer)
+    let snapshot = try await ResultsList(playbackQuery(), scope: .calls).next(using: viewer)
     let feed = ResultPlayback(snapshot, using: viewer, excluding: [call("d")]).updates
     _ = try await Playback.nextBatch(from: feed)
     await #expect(throws: ViewerError.unexpectedReply) { try await Playback.nextBatch(from: feed) }

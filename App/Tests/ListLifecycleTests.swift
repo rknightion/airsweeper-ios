@@ -61,6 +61,20 @@ final class ListLifecycleTests: XCTestCase {
     XCTAssertEqual(state.page?.rows.first?.id.key, "first")
   }
 
+  @MainActor func testUnsupportedOrderCanRecoverWithViewerOrder() async {
+    let state = ListLifecycle()
+    let script = ListScript(pages: [page(["older viewer"]), page(["older viewer"])])
+    await state.load(
+      .refresh(nil), query: Search(sort: .oldest), scope: .everything, viewer: script.viewer)
+    XCTAssertNotNil(state.updateRequired)
+    XCTAssertNil(state.page)
+
+    await state.load(.refresh(nil), query: Search(), scope: .everything, viewer: script.viewer)
+    XCTAssertNil(state.updateRequired)
+    XCTAssertNil(state.error)
+    XCTAssertEqual(state.page?.rows.count, 1)
+  }
+
   @MainActor func testRefreshFindsAnchorOnLaterPage() async throws {
     let state = ListLifecycle()
     let script = ListScript(pages: [
