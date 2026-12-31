@@ -135,12 +135,18 @@ final class ListLifecycleUITests: XCTestCase {
     let count = "Counting matches · 1 so far"
     let latest = "Latest recording day"
     let noAlerts = "No alerts"
-    let emptyInbox = app.staticTexts
+    // SwiftUI List exposes collection cells. Keep accessibility reads inside the visible tab's
+    // list rows, and only inspect the count label after matching the row's stable identifier.
+    let rows = app.collectionViews.firstMatch.children(matching: .cell)
+    let provisional = rows.staticTexts.matching(
+      NSPredicate(format: "identifier == %@ AND label == %@", "results-count", count)
+    ).firstMatch
+    let emptyInbox = rows.staticTexts
       .matching(NSPredicate(format: "label BEGINSWITH %@", noAlerts)).firstMatch
     for (tab, text, content) in [
-      ("Search", count, app.staticTexts[count].firstMatch),
-      ("Calls", count, app.staticTexts[count].firstMatch),
-      ("Day", latest, app.buttons[latest].firstMatch),
+      ("Search", count, provisional),
+      ("Calls", count, provisional),
+      ("Day", latest, rows.buttons[latest].firstMatch),
       ("Alerts", noAlerts, emptyInbox),
     ] {
       if tab != "Search" {

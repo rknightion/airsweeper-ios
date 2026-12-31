@@ -61,6 +61,7 @@ struct SearchRows: View {
             }
           }
           total(page).foregroundStyle(.primary)
+            .accessibilityIdentifier("results-count")
           if page.indexing { Text("The viewer is still indexing. Refresh for the latest results.") }
           ForEach(page.notes.indices, id: \.self) { index in Text(page.notes[index]) }
           ForEach(page.rows) { row in
