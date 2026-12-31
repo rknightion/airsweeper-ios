@@ -11,12 +11,17 @@ struct AirsweeperApp: App {
       Group {
         #if DEBUG
           if let fixture = ViewerFixture.selected {
-            LibraryView(
+            let library = LibraryView(
               server: ViewerFixture.server,
               address: .constant(ViewerFixture.server.url.absoluteString)
             )
             .preferredColorScheme(fixture == .dark ? .dark : .light)
-            .dynamicTypeSize(fixture == .largest ? .accessibility5 : .large)
+            if fixture == .largest {
+              library.dynamicTypeSize(.accessibility5)
+            } else {
+              // Let the accessibility audit vary the system text size.
+              library
+            }
           } else {
             home
           }
