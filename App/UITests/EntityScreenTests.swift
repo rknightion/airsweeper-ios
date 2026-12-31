@@ -27,6 +27,11 @@ final class EntityScreenTests: XCTestCase {
     capture(app, "\(style)-talkgroup")
     if style == "light" {
       try app.performAccessibilityAudit()
+      XCTAssertTrue(
+        app.descendants(matching: .any).matching(
+          NSPredicate(format: "label == %@", "Hourly activity chart")
+        ).firstMatch.exists,
+        "Hourly activity chart should be exposed to accessibility")
       try locate("Name suggestions", in: app).tap()
       XCTAssertTrue(app.staticTexts["This viewer is read-only."].waitForExistence(timeout: 15))
       XCTAssertFalse(app.buttons["Accept name"].exists)
@@ -34,7 +39,9 @@ final class EntityScreenTests: XCTestCase {
       back(app)
     }
     try locate("EX-R1", in: app, upwards: true).tap()
-    XCTAssertTrue(app.navigationBars["EX-R1"].waitForExistence(timeout: 15))
+    XCTAssertTrue(
+      app.navigationBars["EX-R1"].waitForExistence(timeout: 15),
+      "Radio contact did not open EX-R1")
     _ = try locate("Hourly counts", in: app)
     capture(app, "\(style)-radio")
     try locate("All calls", in: app, upwards: true).tap()
