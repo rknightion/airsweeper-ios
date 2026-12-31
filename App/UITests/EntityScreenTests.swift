@@ -42,6 +42,8 @@ final class EntityScreenTests: XCTestCase {
       try back(app)
       try expectPage("EX-G1", in: app)
     }
+    let hourlyScale = try locate("Items per hour:", in: app, upwards: true)
+    XCTAssertTrue(hourlyScale.label.contains("23:00 UTC"))
     _ = try locate("Hourly counts", in: app)
     try tap("EX-R1", in: app, upwards: true)
     try expectPage("EX-R1", in: app, failure: "Radio contact did not open EX-R1")
@@ -85,6 +87,11 @@ final class EntityScreenTests: XCTestCase {
     _ = try locate("temperature readings chart", in: app, elementType: .any)
     capture(app, "\(style)-sensor-chart")
     if style == "light" { try app.performAccessibilityAudit() }
+    let measured = try locate("Last measured", in: app, upwards: true)
+    XCTAssertTrue(
+      (measured.value as? String)?.contains("16:00") == true || measured.label.contains("16:00"))
+    let sensorScale = try locate("Scale:", in: app)
+    XCTAssertTrue(sensorScale.label.contains("10 °C to 22 °C"))
     _ = try locate("Lines stop at gaps", in: app)
     try tap("Reading values", in: app)
     _ = try locate("Gap in readings", in: app)
