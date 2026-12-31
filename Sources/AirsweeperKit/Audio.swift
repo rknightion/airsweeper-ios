@@ -104,6 +104,8 @@ public struct Playback: Sendable {
     public let id: ItemRef
     public let url: URL
     public let index: Int
+    public let copy: AudioCopy
+    public let state: AudioState
   }
   public let items: [ItemRef]
   public let copy: AudioCopy
@@ -114,13 +116,37 @@ public struct Playback: Sendable {
   }
 
   public func next(from index: Int, using viewer: Viewer) async throws -> Track? {
-    guard items.indices.contains(index) else { return nil }
-    for i in index..<items.count {
-      let state = try await viewer.audioState(items[i])
-      if state[copy].available {
-        return Track(id: items[i], url: try viewer.audioURL(items[i], copy: copy), index: i)
+    try await track(from: index, using: viewer, backwards: false, fallback: false)
+  }
+
+  /// A stale call must not end the queue. A disconnected viewer or cancellation does.
+  public func track(from index: Int, using viewer: Viewer, backwards: Bool, fallback: Bool)
+    async throws -> Track?
+  {
+    var i = index
+    var failure: Error?
+    while items.indices.contains(i) {
+      try Task.checkCancellation()
+      defer { i += backwards ? -1 : 1 }
+      do {
+        let state = try await viewer.audioState(items[i])
+        let alternate: AudioCopy = copy == .original ? .cleaned : .original
+        let selected = fallback && !state[copy].available ? alternate : copy
+        if state[selected].available {
+          return Track(
+            id: items[i], url: try viewer.audioURL(items[i], copy: selected), index: i,
+            copy: selected, state: state)
+        }
+      } catch is CancellationError {
+        throw CancellationError()
+      } catch let error as ViewerError {
+        switch error {
+        case .offline, .http(401, _), .http(403, _), .http(429, _): throw error
+        default: failure = error
+        }
       }
     }
+    if let failure { throw failure }
     return nil
   }
 }

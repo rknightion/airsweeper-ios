@@ -4,42 +4,360 @@ import Foundation
 import MediaPlayer
 import Observation
 
-/// One player lives at app scope so switching tabs or locking the phone keeps the call playing.
+/// Keep at most one following item in AVQueuePlayer. It can buffer and advance without
+/// waiting for the main actor, the state endpoint or a transcript request at the boundary.
 @MainActor @Observable final class CallPlayer {
-  private let player = AVPlayer()
+  @MainActor private final class Slot {
+    let track: Playback.Track
+    let item: AVPlayerItem
+    var observation: NSKeyValueObservation?
+    var failure: NSObjectProtocol?
+
+    init(_ track: Playback.Track, url: URL) {
+      self.track = track
+      item = AVPlayerItem(url: url)
+      item.audioTimePitchAlgorithm = .timeDomain
+    }
+
+    isolated deinit {
+      if let failure { NotificationCenter.default.removeObserver(failure) }
+    }
+  }
+
+  private let player = AVQueuePlayer()
   private let session: MPNowPlayingSession
-  private var timeObservation: NSKeyValueObservation?
-  private var itemObservation: NSKeyValueObservation?
-  private var observers: [NSObjectProtocol] = []
-  private var generation = UUID()
-  private(set) var paused = true
-  private(set) var waiting = false
-  private(set) var hasItem = false
-  var error: String?
+  private var observation: NSKeyValueObservation?
+  private var clock: Any?
+  private var notifications: [NSObjectProtocol] = []
   private var preparation: Task<Void, Never>?
+  private var details: Task<Void, Never>?
+  private var slots: [Slot] = []
   private var playlist: Playback?
   private var viewer: Viewer?
+  private var transport = Transport()
+  private var seekOnReady: Double = 0
+  private var exhausted = false
+  private var skipped = false
   private(set) var current: ItemRef?
   private(set) var index = 0
-  var preparing: Bool { preparation != nil }
+  private(set) var elapsed: Double = 0
+  private(set) var duration: Double = 0
+  private(set) var transcript: Transcript?
+  private(set) var waiting = false
+  var error: String?
+  var speed: Float = 1 {
+    didSet {
+      if !paused && hasItem { player.rate = speed }
+      publish()
+    }
+  }
+  var paused: Bool { !transport.playing }
+  var hasItem: Bool { current != nil }
+  var preparing: Bool { !hasItem && preparation != nil }
   var total: Int { playlist?.items.count ?? 0 }
-  var canAdvance: Bool { index + 1 < total }
+  var canAdvance: Bool { index + 1 < total && !exhausted }
+  var copy: AudioCopy { slots.first?.track.copy ?? .original }
+  var audioState: AudioState? { slots.first?.track.state }
+  #if DEBUG
+    var queuedItems: [AVPlayerItem] { player.items() }
+  #endif
 
   init() {
     session = MPNowPlayingSession(players: [player])
-    session.automaticallyPublishesNowPlayingInfo = true
-    let commands = session.remoteCommandCenter
-    handle(commands.playCommand) { $0.resume() }
-    handle(commands.pauseCommand) { $0.player.pause() }
-    handle(commands.togglePlayPauseCommand) { $0.toggle() }
-    timeObservation = player.observe(\.timeControlStatus, options: [.initial, .new]) {
-      [weak self] _, _ in
-      Task { @MainActor in
+    // Never derive Now Playing fields from media tags, URLs or the viewer.
+    session.automaticallyPublishesNowPlayingInfo = false
+    configureCommands()
+    observation = player.observe(\.currentItem, options: [.new]) { @Sendable [weak self] _, _ in
+      Task { @MainActor in self?.reconcile() }
+    }
+    clock = player.addPeriodicTimeObserver(
+      forInterval: CMTime(seconds: 0.25, preferredTimescale: 600), queue: .main
+    ) { [weak self] _ in
+      Task { @MainActor in self?.updateTime() }
+    }
+    observeAudioSession()
+  }
+
+  isolated deinit {
+    if let clock { player.removeTimeObserver(clock) }
+    for observer in notifications { NotificationCenter.default.removeObserver(observer) }
+  }
+
+  func start(_ list: Playback, using viewer: Viewer, at position: Int = 0) {
+    stop()
+    error = nil
+    guard list.items.indices.contains(position) else { return }
+    self.viewer = viewer
+    playlist = list
+    transport.play()
+    load(position)
+  }
+
+  func previous() {
+    if index > 0 { load(index - 1, backwards: true) }
+  }
+
+  func advance() {
+    guard canAdvance else { return }
+    if slots.count > 1 {
+      player.advanceToNextItem()
+      reconcile()
+    } else {
+      load(index + 1)
+    }
+  }
+
+  func select(_ copy: AudioCopy) {
+    guard let playlist, copy != self.copy, audioState?[copy].available == true else { return }
+    self.playlist = Playback(playlist.items, copy: copy)
+    load(index, offset: elapsed)
+  }
+
+  private func load(_ position: Int, backwards: Bool = false, offset: Double = 0) {
+    clearQueue()
+    index = position
+    seekOnReady = offset
+    prepare(position, backwards: backwards)
+  }
+
+  private func prepare(_ position: Int, backwards: Bool = false) {
+    guard let viewer, let playlist else { return }
+    preparation = Task { [weak self] in
+      do {
+        let track = try await playlist.track(
+          from: position, using: viewer, backwards: backwards, fallback: true)
+        try Task.checkCancellation()
         guard let self else { return }
-        self.paused = self.player.timeControlStatus == .paused
-        self.waiting = self.player.timeControlStatus == .waitingToPlayAtSpecifiedRate
+        self.preparation = nil
+        guard let track else {
+          self.finishQueue(failed: true)
+          return
+        }
+        var url = track.url
+        #if DEBUG
+          if ViewerFixture.selected != nil { url = try PlayerFixture.audio() }
+        #endif
+        self.enqueue(Slot(track, url: url))
+      } catch {
+        guard let self, !Task.isCancelled else { return }
+        self.preparation = nil
+        self.finishQueue(failed: true)
       }
     }
+  }
+
+  private func finishQueue(failed: Bool) {
+    exhausted = true
+    skipped = failed
+    if slots.isEmpty {
+      stop()
+      if failed { error = "No more audio is available. Refresh the calls and try again." }
+    } else {
+      publish()
+    }
+  }
+
+  private func enqueue(_ slot: Slot) {
+    slot.observation = slot.item.observe(\.status, options: [.initial, .new]) {
+      @Sendable [weak self, weak slot] _, _ in
+      Task { @MainActor in
+        guard let self, let slot else { return }
+        if slot.item.status == .failed {
+          self.failed(slot)
+        } else if self.player.currentItem === slot.item {
+          self.updateTime()
+        }
+      }
+    }
+    slot.failure = NotificationCenter.default.addObserver(
+      forName: AVPlayerItem.failedToPlayToEndTimeNotification, object: slot.item, queue: .main
+    ) { [weak self, weak slot] _ in
+      Task { @MainActor in
+        if let slot { self?.failed(slot) }
+      }
+    }
+    slots.append(slot)
+    player.insert(slot.item, after: player.items().last)
+    reconcile()
+  }
+
+  private func failed(_ slot: Slot) {
+    guard let position = slots.firstIndex(where: { $0 === slot }) else { return }
+    if position == 0 {
+      skipped = true
+      if player.currentItem === slot.item { player.advanceToNextItem() }
+      reconcile()
+    } else {
+      slots.remove(at: position)
+      player.remove(slot.item)
+      prepare(slot.track.index + 1)
+    }
+  }
+
+  /// Status, end-of-playback and manual skip can all race. Use the actual queue head
+  /// rather than incrementing an index once per notification.
+  private func reconcile() {
+    guard !slots.isEmpty else { return }
+    guard let item = player.currentItem else {
+      let failed = skipped || slots.contains { $0.item.status == .failed }
+      slots.removeAll()
+      current = nil
+      if preparation == nil { finishQueue(failed: failed) }
+      return
+    }
+    guard let position = slots.firstIndex(where: { $0.item === item }) else { return }
+    slots.removeFirst(position)
+    let track = slots[0].track
+    guard current == nil || index != track.index else { return }
+    if track.index != index { seekOnReady = 0 }
+    current = track.id
+    index = track.index
+    elapsed = 0
+    duration = 0
+    skipped = false
+    transcript = nil
+    details?.cancel()
+    if let viewer {
+      details = Task { [weak self] in
+        guard let detail = try? await viewer.item(track.id), !Task.isCancelled,
+          !detail.encrypted, detail.id == track.id
+        else { return }
+        self?.transcript =
+          detail.transcripts.first { $0.segments?.isEmpty == false } ?? detail.transcripts.first
+      }
+    }
+    if index + 1 < total { prepare(index + 1) }
+    updateTime()
+    if !paused && seekOnReady == 0 { resume() } else { publish() }
+  }
+
+  private func updateTime() {
+    guard let item = player.currentItem, slots.first?.item === item else { return }
+    waiting = player.timeControlStatus == .waitingToPlayAtSpecifiedRate
+    let end = item.duration.seconds
+    guard end.isFinite, end > 0 else { return }
+    let changed = duration != end
+    duration = end
+    if seekOnReady > 0 {
+      let offset = seekOnReady
+      seekOnReady = 0
+      seek(offset)
+      if !paused { resume() }
+    } else if let time = Transport.target(item.currentTime().seconds, duration: duration) {
+      elapsed = time
+    }
+    if changed { publish() }
+  }
+
+  func seek(_ seconds: Double) {
+    guard let target = Transport.target(seconds, duration: duration) else { return }
+    elapsed = target
+    player.seek(
+      to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: .zero,
+      toleranceAfter: .zero)
+    publish()
+  }
+
+  func toggle() { paused ? resume() : pause() }
+
+  private func pause() {
+    transport.pause()
+    player.pause()
+    publish()
+  }
+
+  private func resume() {
+    transport.play()
+    guard !paused, hasItem, seekOnReady == 0 else { return }
+    do {
+      let audio = AVAudioSession.sharedInstance()
+      try audio.setCategory(.playback, mode: .spokenAudio)
+      try audio.setActive(true)
+      session.becomeActiveIfPossible(completion: nil)
+      player.rate = speed
+      publish()
+    } catch {
+      stop()
+      error = "Could not start audio playback. Try again."
+    }
+  }
+
+  private func clearQueue() {
+    preparation?.cancel()
+    preparation = nil
+    details?.cancel()
+    details = nil
+    transcript = nil
+    current = nil
+    skipped = false
+    exhausted = false
+    waiting = false
+    slots.removeAll()
+    player.pause()
+    player.removeAllItems()
+  }
+
+  func stop() {
+    guard playlist != nil else { return }
+    transport.pause()
+    clearQueue()
+    playlist = nil
+    viewer = nil
+    publish()
+    try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+  }
+
+  private func observeAudioSession() {
+    let centre = NotificationCenter.default
+    notifications.append(
+      centre.addObserver(
+        forName: AVAudioSession.interruptionNotification, object: nil, queue: .main
+      ) { [weak self] note in
+        guard let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt else { return }
+        let flags = note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
+        MainActor.assumeIsolated {
+          guard let self else { return }
+          if raw == AVAudioSession.InterruptionType.began.rawValue {
+            self.transport.interrupt()
+            self.player.pause()
+            self.publish()
+          } else if raw == AVAudioSession.InterruptionType.ended.rawValue {
+            self.transport.endInterruption(
+              shouldResume: AVAudioSession.InterruptionOptions(rawValue: flags).contains(
+                .shouldResume))
+            if self.transport.playing { self.resume() }
+          }
+        }
+      })
+    notifications.append(
+      centre.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main)
+      { [weak self] note in
+        guard let raw = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
+          raw == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue
+        else { return }
+        MainActor.assumeIsolated { self?.pause() }
+      })
+  }
+
+  private func configureCommands() {
+    let commands = session.remoteCommandCenter
+    handle(commands.playCommand) { $0.resume() }
+    handle(commands.pauseCommand) { $0.pause() }
+    handle(commands.togglePlayPauseCommand) { $0.toggle() }
+    handle(commands.previousTrackCommand) { $0.previous() }
+    handle(commands.nextTrackCommand) { $0.advance() }
+    commands.skipBackwardCommand.preferredIntervals = [10]
+    commands.skipForwardCommand.preferredIntervals = [10]
+    handle(commands.skipBackwardCommand) { $0.seek($0.elapsed - 10) }
+    handle(commands.skipForwardCommand) { $0.seek($0.elapsed + 10) }
+    commands.changePlaybackPositionCommand.addTarget { @Sendable [weak self] event in
+      guard let seconds = (event as? MPChangePlaybackPositionCommandEvent)?.positionTime else {
+        return .commandFailed
+      }
+      Task { @MainActor in self?.seek(seconds) }
+      return .success
+    }
+    publish()
   }
 
   private func handle(
@@ -48,124 +366,26 @@ import Observation
     command.isEnabled = true
     command.addTarget { @Sendable [weak self] _ in
       Task { @MainActor in
-        if let self, self.hasItem { action(self) }
+        if let self, self.playlist != nil { action(self) }
       }
       return .success
     }
   }
 
-  func start(_ list: Playback, using viewer: Viewer) {
-    stop()
-    error = nil
-    self.viewer = viewer
-    playlist = list
-    prepare(0)
-  }
-
-  func advance() {
-    if canAdvance { prepare(index + 1) } else { stop() }
-  }
-
-  private func prepare(_ position: Int) {
-    guard let viewer, let playlist else { return }
-    clearItem()
-    index = position
-    let token = generation
-    preparation = Task { [weak self] in
-      do {
-        let next = try await playlist.next(from: position, using: viewer)
-        guard let self, self.generation == token else { return }
-        self.preparation = nil
-        guard let next else {
-          self.stop()
-          self.error = "No more audio is available. Refresh the calls and try again."
-          return
-        }
-        self.current = next.id
-        self.index = next.index
-        self.play(next.url, token: token)
-      } catch is CancellationError {
-      } catch {
-        guard let self, self.generation == token else { return }
-        self.stop()
-        self.error = error.localizedDescription
-      }
+  private func publish() {
+    let commands = session.remoteCommandCenter
+    commands.nextTrackCommand.isEnabled = canAdvance
+    commands.previousTrackCommand.isEnabled = hasItem && index > 0
+    commands.changePlaybackPositionCommand.isEnabled = hasItem && duration > 0
+    guard hasItem else {
+      session.nowPlayingInfoCenter.nowPlayingInfo = nil
+      return
     }
-  }
-
-  private func play(_ url: URL, token: UUID) {
-    let item = AVPlayerItem(url: url)
-    // Never put transcripts or radio identities on the Lock Screen.
-    item.nowPlayingInfo = [
+    session.nowPlayingInfoCenter.nowPlayingInfo = [
       MPMediaItemPropertyTitle: "Radio call", MPMediaItemPropertyArtist: "Airsweeper",
+      MPMediaItemPropertyPlaybackDuration: duration,
+      MPNowPlayingInfoPropertyElapsedPlaybackTime: elapsed,
+      MPNowPlayingInfoPropertyPlaybackRate: paused ? 0 : speed,
     ]
-    itemObservation = item.observe(\.status, options: [.new]) { [weak self] _, _ in
-      Task { @MainActor in
-        guard let self, self.generation == token, self.player.currentItem?.status == .failed else {
-          return
-        }
-        self.fail()
-      }
-    }
-    for name in [
-      AVPlayerItem.didPlayToEndTimeNotification, AVPlayerItem.failedToPlayToEndTimeNotification,
-    ] {
-      let failed = name == AVPlayerItem.failedToPlayToEndTimeNotification
-      let observer = NotificationCenter.default.addObserver(
-        forName: name, object: item, queue: .main
-      ) { [weak self] _ in
-        Task { @MainActor in
-          guard let self, self.generation == token else { return }
-          if failed { self.fail() } else { self.advance() }
-        }
-      }
-      observers.append(observer)
-    }
-    player.replaceCurrentItem(with: item)
-    hasItem = true
-    resume()
-  }
-
-  func toggle() {
-    if player.timeControlStatus == .paused { resume() } else { player.pause() }
-  }
-
-  private func resume() {
-    guard hasItem else { return }
-    do {
-      let audio = AVAudioSession.sharedInstance()
-      try audio.setCategory(.playback, mode: .spokenAudio)
-      try audio.setActive(true)
-      session.becomeActiveIfPossible(completion: nil)
-      player.play()
-    } catch {
-      fail()
-    }
-  }
-
-  private func fail() {
-    stop()
-    error = "Could not play this call. Check the viewer connection and try again."
-  }
-
-  private func clearItem() {
-    generation = UUID()
-    preparation?.cancel()
-    preparation = nil
-    current = nil
-    itemObservation = nil
-    for observer in observers { NotificationCenter.default.removeObserver(observer) }
-    observers = []
-    player.pause()
-    player.replaceCurrentItem(with: nil)
-    hasItem = false
-  }
-
-  func stop() {
-    guard playlist != nil else { return }
-    clearItem()
-    playlist = nil
-    viewer = nil
-    try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
   }
 }
