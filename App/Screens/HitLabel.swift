@@ -11,7 +11,7 @@ struct HitLabel: View {
 
   // Keep the full call summary in one wrapping text layout as the list resizes.
   private var callSummary: Text {
-    let title = Text(hit.title).font(.headline)
+    let title = Text(hit.title).bold()
     var lines = [
       hit.t.formatted(date: .abbreviated, time: .standard),
       "Call · \(frequencyLabel(hit.freqHz)) · \(hit.seconds.map(lengthLabel) ?? "Length unknown")",
@@ -28,7 +28,7 @@ struct HitLabel: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 5) {
       if hit.kind == .call {
-        callSummary.fixedSize(horizontal: false, vertical: true)
+        callSummary.font(.body).fixedSize(horizontal: false, vertical: true)
       } else {
         Text(hit.title).font(.headline)
         Text(hit.t.formatted(date: .abbreviated, time: .standard))
