@@ -11,7 +11,10 @@ final class FilterSheetTests: XCTestCase {
     }
     frequency.tap()
     let keyboard = app.keyboards.firstMatch
-    XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
+    guard keyboard.waitForExistence(timeout: 5) else {
+      XCTFail("Opening the frequency field did not show the keyboard")
+      return
+    }
     let hide = app.buttons["Hide keyboard"]
     guard hide.waitForExistence(timeout: 5) else {
       XCTFail("No Hide keyboard button on the frequency editor")
@@ -140,10 +143,19 @@ final class FilterSheetTests: XCTestCase {
   }
 
   @MainActor private func frequencyField(in app: XCUIApplication) -> XCUIElement {
+    let names = ["Frequency in MHz", "Frequency in Hz"]
     let field = app.textFields.matching(
-      NSPredicate(format: "label IN %@", ["Frequency in MHz", "Frequency in Hz"])
+      NSPredicate(format: "label IN %@ OR placeholderValue IN %@", names, names)
     ).firstMatch
-    for _ in 0..<4 where !field.isHittable { app.swipeUp() }
+    guard app.navigationBars["Filters"].waitForExistence(timeout: 15) else {
+      XCTFail("The Filters sheet did not open")
+      return field
+    }
+    for _ in 0..<6 where !field.isHittable {
+      let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.82, dy: 0.74))
+      let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.82, dy: 0.43))
+      start.press(forDuration: 0.1, thenDragTo: end)
+    }
     return field
   }
 }
