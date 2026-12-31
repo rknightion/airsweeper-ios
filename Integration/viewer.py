@@ -19,7 +19,7 @@ from airsweeper import listen_conversations
 from airsweeper.viewer import migrate, refresh
 from airsweeper.viewer.db import Database
 from airsweeper.viewer.refresh import day
-from cleaning_fixture import viewer_with_cleaner
+from cleaning_fixture import seed_cleanable_call, viewer_with_cleaner
 from protected_viewer import protected
 from tests.viewer import data
 from tests.viewer.data import servers
@@ -83,6 +83,7 @@ def run(folder: Path, dsn: str) -> None:
                     draft["token"] = json.load(response)["token"]
     with servers.connect(dsn) as pg:
         data.fill(pg, folder, late=True)
+        seed_cleanable_call(pg, folder, audio)
     asyncio.run(index(dsn))
     with (
         viewer_with_cleaner(folder, reader, roots, edit=dsn) as address,
