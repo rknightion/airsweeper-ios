@@ -90,8 +90,10 @@ def run(folder: Path, dsn: str) -> None:
             stalled = urlsplit(address)._replace(
                 netloc=f"{urlsplit(address).hostname}:{silent.getsockname()[1]}"
             ).geturl()
+            # The history and rename contracts both write change sets in this viewer.
             subprocess.run(
-                ["swift", "test", "--package-path", "Integration", "-Xswiftc", "-warnings-as-errors"],
+                ["swift", "test", "--package-path", "Integration", "--no-parallel",
+                 "-Xswiftc", "-warnings-as-errors"],
                 cwd=Path(__file__).resolve().parent.parent,
                 env={**os.environ, "AIRSWEEPER_TEST_VIEWER": address, "AIRSWEEPER_SILENT": stalled},
                 timeout=180, check=True,

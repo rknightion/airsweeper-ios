@@ -13,6 +13,17 @@ public struct SavedSearch: Codable, Identifiable, Sendable {
   public var address: SavedSearchAddress { SavedSearchAddress(filters: filters, sort: sort) }
 }
 
+public enum SavedSearchRenameError: LocalizedError, Equatable, Sendable {
+  case viewerUpdateRequired, missing
+
+  public var errorDescription: String? {
+    switch self {
+    case .viewerUpdateRequired: "Update the viewer to rename saved searches."
+    case .missing: "This saved search is no longer on the viewer."
+    }
+  }
+}
+
 extension Viewer {
   private static let savedSearchPath = "/api/v1/edits/saved-searches"
 
@@ -39,6 +50,51 @@ extension Viewer {
       "POST", Self.savedSearchPath,
       Draft(name: name, filters: address.filters, sort: address.sort))
     return reply.saved
+  }
+
+  /// Rename the displayed version in place, including if its filters or order are newer than the app.
+  public func renameSearch(_ displayed: SavedSearch, named name: String) async throws -> SavedSearch
+  {
+    struct Draft: Encodable {
+      let name: String
+      let previous: Previous
+    }
+    struct Previous: Encodable {
+      let saved: SavedSearch
+      enum CodingKeys: CodingKey { case id, name, filters, sort }
+
+      func encode(to encoder: Encoder) throws {
+        var fields = encoder.container(keyedBy: CodingKeys.self)
+        try fields.encode(saved.id.uuidString.lowercased(), forKey: .id)
+        try fields.encode(saved.name, forKey: .name)
+        try fields.encode(saved.filters, forKey: .filters)
+        try fields.encode(saved.sort, forKey: .sort)
+      }
+    }
+    struct Reply: Decodable { let saved: SavedSearch }
+    let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !name.isEmpty, name.unicodeScalars.count <= 120 else { throw ViewerError.invalidRequest }
+    let reply: Reply
+    do {
+      reply = try await sharedSearchWrite(
+        "POST", Self.savedSearchPath + "/" + displayed.id.uuidString.lowercased() + "/rename",
+        Draft(name: name, previous: Previous(saved: displayed)))
+    } catch ViewerError.http(404, let problem) {
+      switch problem?.code {
+      case "no_saved_search": throw SavedSearchRenameError.missing
+      case nil, "not_found": throw SavedSearchRenameError.viewerUpdateRequired
+      default: throw ViewerError.http(404, problem)
+      }
+    } catch ViewerError.http(405, _) {
+      throw SavedSearchRenameError.viewerUpdateRequired
+    } catch ViewerError.http(let status, _) where (500...599).contains(status) {
+      throw ViewerError.writeUnconfirmed
+    }
+    let saved = reply.saved
+    guard saved.id == displayed.id, saved.address == displayed.address, saved.name == name else {
+      throw ViewerError.writeUnconfirmed
+    }
+    return saved
   }
 
   /// Compare the complete displayed value on the server. Do not retry a conflict as a new delete.

@@ -42,6 +42,58 @@ final class SavedSearchTests: XCTestCase {
     XCTAssertFalse(label(app, containing: "Play unheard calls").exists)
   }
 
+  @MainActor func testRenameKeepsRunAndFollowing() {
+    let app = launch("light")
+    defer { app.terminate() }
+    guard openRename(app), submitRename(app) else { return }
+    let run = element(app, "run-saved-search", label: "Run Example watch updated")
+    guard tap(run) else { return }
+    XCTAssertTrue(app.navigationBars["Example watch updated"].waitForExistence(timeout: 10))
+    XCTAssertTrue(label(app, containing: "Test call").waitForExistence(timeout: 10))
+    guard tap(app.navigationBars.buttons.firstMatch), tap(element(app, "following")) else { return }
+    XCTAssertTrue(
+      element(app, "followed-search", label: "Example watch").waitForExistence(timeout: 10))
+  }
+
+  @MainActor func testRenameRefreshesStaleVersionWithoutRetry() {
+    let app = launch("light", extra: ["-fixture-rename-stale"])
+    defer { app.terminate() }
+    guard openRename(app), submitRename(app) else { return }
+    XCTAssertTrue(
+      label(app, containing: "The saved search changed elsewhere").waitForExistence(timeout: 10))
+    XCTAssertFalse(app.buttons["Save"].exists)
+    guard tap(app.buttons["Done"]) else { return }
+    XCTAssertTrue(
+      element(app, "rename-saved-search", label: "Rename Example revised elsewhere")
+        .waitForExistence(timeout: 10))
+  }
+
+  @MainActor func testRenameOlderViewerShowsUpdateNotice() {
+    let app = launch("light", extra: ["-fixture-rename-old-viewer"])
+    defer { app.terminate() }
+    guard openRename(app), submitRename(app) else { return }
+    XCTAssertTrue(
+      label(app, containing: "Update the viewer to rename saved searches").waitForExistence(
+        timeout: 10))
+    XCTAssertFalse(app.buttons["Save"].exists)
+    guard tap(app.buttons["Done"]) else { return }
+    XCTAssertTrue(
+      element(app, "run-saved-search", label: "Run Example watch").waitForExistence(timeout: 10))
+  }
+
+  @MainActor private func openRename(_ app: XCUIApplication) -> Bool {
+    openSavedSearches(app)
+      && tap(element(app, "rename-saved-search", label: "Rename Example watch"))
+  }
+
+  @MainActor private func submitRename(_ app: XCUIApplication) -> Bool {
+    let name = app.textFields["rename-search-name"]
+    guard tap(name) else { return false }
+    XCTAssertEqual(name.value as? String, "Example watch")
+    name.typeText(" updated")
+    return tap(app.buttons["Save"])
+  }
+
   @MainActor private func captureScreens(_ style: String) {
     let app = launch(style)
     defer { app.terminate() }
@@ -52,7 +104,10 @@ final class SavedSearchTests: XCTestCase {
     XCTAssertTrue(element(app, "run-saved-search").waitForExistence(timeout: 10))
     attach(app, "\(style)-saved-searches")
     if style == "light" { XCTAssertNoThrow(try app.performAccessibilityAudit()) }
-    guard tap(element(app, "following")) else { return }
+    guard tap(element(app, "rename-saved-search", label: "Rename Example watch")) else { return }
+    XCTAssertTrue(app.textFields["rename-search-name"].waitForExistence(timeout: 10))
+    attach(app, "\(style)-rename-search")
+    guard tap(app.buttons["Cancel"]), tap(element(app, "following")) else { return }
     let row = element(app, "followed-search", label: "Example watch")
     XCTAssertTrue(row.waitForExistence(timeout: 10))
     attach(app, "\(style)-following")
@@ -61,12 +116,13 @@ final class SavedSearchTests: XCTestCase {
     attach(app, "\(style)-unheard-calls")
   }
 
-  @MainActor private func launch(_ style: String) -> XCUIApplication {
+  @MainActor private func launch(_ style: String, extra: [String] = []) -> XCUIApplication {
     let app = XCUIApplication()
-    app.launchArguments = [
-      "-fixture-\(style)", "-fixture-saved-searches", "-AppleLanguages", "(en)", "-AppleLocale",
-      "en_GB", "-results.calls.order", "longest", "-results.calls.speech", "YES",
-    ]
+    app.launchArguments =
+      [
+        "-fixture-\(style)", "-fixture-saved-searches", "-AppleLanguages", "(en)", "-AppleLocale",
+        "en_GB", "-results.calls.order", "longest", "-results.calls.speech", "YES",
+      ] + extra
     app.launchEnvironment["TZ"] = "UTC"
     app.launch()
     XCTAssertTrue(app.buttons["Saved"].waitForExistence(timeout: 30))

@@ -7,6 +7,7 @@ struct SavedSearchesView: View {
   @State private var reload = UUID()
   @State private var writing = false
   @State private var notice: String?
+  @State private var pendingRename: SavedSearch?
   @State private var pendingDelete: SavedSearch?
   @State private var confirmingDelete = false
 
@@ -40,6 +41,13 @@ struct SavedSearchesView: View {
             .accessibilityLabel("Follow \(search.name)")
             .accessibilityIdentifier("follow-saved-search")
             .disabled(state.loading || state.error != nil || writing)
+            Button("Rename", systemImage: "pencil") {
+              notice = nil
+              pendingRename = search
+            }
+            .accessibilityLabel("Rename \(search.name)")
+            .accessibilityIdentifier("rename-saved-search")
+            .disabled(state.loading || state.error != nil || writing)
             Button(role: .destructive) {
               pendingDelete = search
               confirmingDelete = true
@@ -66,6 +74,9 @@ struct SavedSearchesView: View {
         .disabled(writing)
     }
     .task(id: reload) { await read() }
+    .sheet(item: $pendingRename) { search in
+      RenameSavedSearchSheet(search: search) { await read() }
+    }
     .confirmationDialog(
       "Delete saved search?", isPresented: $confirmingDelete, titleVisibility: .visible,
       presenting: pendingDelete

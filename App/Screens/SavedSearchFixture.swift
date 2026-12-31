@@ -16,6 +16,7 @@
     private let followID = "20000000-0000-4000-8000-000000000001"
     private let newFollowID = "20000000-0000-4000-8000-000000000002"
     private var added: [String: Value]?
+    private var renamedSeed: String?
     private var followed: String?
     private var marked = false
     private var changed = false
@@ -28,15 +29,15 @@
       let key = "0123456789abcdef0123456789abcdef"
       let rec = "abcdef0123456789abcdef0123456789"
       let item = "\"key\":\"\(key)\",\"rec\":\"\(rec)\""
-      let sample = """
-        {"id":"\(searchID)","name":"Example watch","filters":{"kind":["call"]},"sort":"oldest"}
-        """
+      let sample: [String: Value] = [
+        "id": .string(searchID), "name": .string(renamedSeed ?? "Example watch"),
+        "filters": .object(["kind": .array([.string("call")])]), "sort": .string("oldest"),
+      ]
       var status = 200
       let data: Data
       switch (method, url.path) {
       case ("GET", savedPath):
-        let existing = try JSONDecoder().decode(Value.self, from: Data(sample.utf8))
-        let payload = [existing] + (added.map { [Value.object($0)] } ?? [])
+        let payload = [Value.object(sample)] + (added.map { [Value.object($0)] } ?? [])
         data = try JSONEncoder().encode(["searches": payload])
       case ("POST", savedPath):
         guard let body = request.httpBody else { throw ViewerError.invalidRequest }
@@ -50,6 +51,36 @@
         added = draft
         status = 201
         data = try JSONEncoder().encode(["saved": draft])
+      case ("POST", "\(savedPath)/\(searchID)/rename"):
+        guard let body = request.httpBody else { throw ViewerError.invalidRequest }
+        let draft = try JSONDecoder().decode([String: Value].self, from: body)
+        guard draft["previous"] == .object(sample), case .string(let name) = draft["name"] else {
+          throw ViewerError.invalidRequest
+        }
+        let arguments = ProcessInfo.processInfo.arguments
+        if arguments.contains("-fixture-rename-old-viewer") {
+          status = 404
+          data = Data(#"{"error":{"code":"not_found","message":"Not found.","retry":false}}"#.utf8)
+        } else if arguments.contains("-fixture-rename-stale"), renamedSeed == nil {
+          renamedSeed = "Example revised elsewhere"
+          status = 409
+          data = Data(
+            #"{"error":{"code":"changed_meanwhile","message":"Changed.","retry":false}}"#.utf8)
+        } else {
+          renamedSeed = name
+          var saved = sample
+          saved["name"] = .string(name)
+          data = try JSONEncoder().encode(
+            [
+              "id": .string("30000000-0000-4000-8000-000000000001"),
+              "at": .string("2025-01-02T13:00:00Z"), "source": .string("hand"),
+              "summary": .string("Renamed"), "saved": .object(saved),
+              "counts": .object([
+                "total": .integer(1), "done": .integer(1), "unchanged": .integer(0),
+                "undone": .integer(0), "held": .integer(0), "failed": .integer(0),
+              ]),
+            ] as [String: Value])
+        }
       case ("DELETE", "\(savedPath)/\(newID)"):
         guard let body = request.httpBody,
           try JSONDecoder().decode([String: Value].self, from: body) == added
