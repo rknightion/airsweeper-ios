@@ -28,6 +28,71 @@ final class CallPlayerTests: XCTestCase {
     XCTAssertNil(player.error)
   }
 
+  @MainActor func testGrowingQueueWaitsAcrossFailureAndDoesNotDrainFeed() async throws {
+    let player = CallPlayer()
+    defer { player.stop() }
+    let calls = PlayerFixture.queue.items
+    let feed = AsyncThrowingStream<[ItemRef], Error>.makeStream()
+    player.start(Playback([calls[0]]), using: PlayerFixture.viewer, updates: feed.stream)
+    for _ in 0..<250 where !player.hasItem { try await Task.sleep(for: .milliseconds(20)) }
+    let first = try XCTUnwrap(player.queuedItems.first)
+    player.toggle()
+    feed.continuation.yield([calls[1]])
+    feed.continuation.yield([calls[2]])
+    for _ in 0..<250 where player.queuedItems.count < 2 {
+      try await Task.sleep(for: .milliseconds(20))
+    }
+    XCTAssertTrue(player.queuedItems.first === first)
+    XCTAssertEqual(player.queue, Array(calls.prefix(2)))
+    player.advance()
+    for _ in 0..<250 where player.queuedItems.count < 2 {
+      try await Task.sleep(for: .milliseconds(20))
+    }
+    XCTAssertEqual(player.queue, calls)
+    player.advance()
+    let last = try XCTUnwrap(player.queuedItems.first)
+    NotificationCenter.default.post(
+      name: AVPlayerItem.failedToPlayToEndTimeNotification, object: last)
+    for _ in 0..<250 where player.hasItem { try await Task.sleep(for: .milliseconds(20)) }
+    XCTAssertTrue(player.preparing)
+    XCTAssertNil(player.error)
+    feed.continuation.yield([calls[0]])
+    feed.continuation.finish()
+    for _ in 0..<250 where player.preparing { try await Task.sleep(for: .milliseconds(20)) }
+    XCTAssertEqual(player.index, 3)
+    XCTAssertEqual(player.current, calls[0])
+    XCTAssertTrue(player.paused)
+    XCTAssertNil(player.error)
+  }
+
+  @MainActor func testStopAndReplacementCancelTail() async throws {
+    let player = CallPlayer()
+    defer { player.stop() }
+    let calls = PlayerFixture.queue.items
+    for replace in [true, false] {
+      let feed = AsyncThrowingStream<[ItemRef], Error>.makeStream()
+      let events = Requests()
+      feed.continuation.onTermination = { reason in
+        if case .cancelled = reason { Task { await events.append("cancelled") } }
+      }
+      player.start(Playback([calls[0]]), using: PlayerFixture.viewer, updates: feed.stream)
+      for _ in 0..<250 where !player.hasItem { try await Task.sleep(for: .milliseconds(20)) }
+      XCTAssertTrue(player.hasItem)
+      if replace {
+        player.start(Playback([calls[1]]), using: PlayerFixture.viewer)
+      } else {
+        player.stop()
+      }
+      for _ in 0..<250 {
+        if await !events.paths.isEmpty { break }
+        try await Task.sleep(for: .milliseconds(20))
+      }
+      let log = await events.paths
+      XCTAssertEqual(log, ["cancelled"])
+      XCTAssertEqual(player.queue, replace ? [calls[1]] : [])
+    }
+  }
+
   @MainActor func testStateFailureContinuesQueue() async throws {
     let first = ItemRef(
       key: String(repeating: "a", count: 32), recording: String(repeating: "b", count: 32))

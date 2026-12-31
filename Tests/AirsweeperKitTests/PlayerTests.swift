@@ -41,6 +41,34 @@ private func queueViewer() throws -> Viewer {
   await #expect(throws: CancellationError.self) { try await queue.next(from: 0, using: cancelled) }
 }
 
+private actor TailPages {
+  private(set) var requests = 0
+  func read() -> [ItemRef]? {
+    defer { requests += 1 }
+    switch requests {
+    case 0: return []
+    case 1, 2: return [calls[requests]]
+    default: return nil
+    }
+  }
+}
+
+@Test func playbackPullsOnlyOneBatch() async throws {
+  let pages = TailPages()
+  let stream = AsyncThrowingStream<[ItemRef], Error>(unfolding: { await pages.read() })
+  #expect(try await Playback.nextBatch(from: stream) == [calls[1]])
+  #expect(await pages.requests == 2)
+  #expect(try await Playback.nextBatch(from: stream) == [calls[2]])
+  #expect(await pages.requests == 3)
+  #expect(try await Playback.nextBatch(from: stream) == nil)
+  let feed = AsyncThrowingStream<[ItemRef], Error>.makeStream()
+  let read = Task { try await Playback.nextBatch(from: feed.stream) }
+  read.cancel()
+  await #expect(throws: CancellationError.self) { try await read.value }
+  #expect(ViewerError.offline.endsPlayback)
+  #expect(!ViewerError.http(404, nil).endsPlayback)
+}
+
 @Test func transportInterruption() {
   var transport = Transport()
   transport.play()

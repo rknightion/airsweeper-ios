@@ -30,6 +30,10 @@ import Observation
   private var clock: Any?
   private var notifications: [NSObjectProtocol] = []
   private var preparation: Task<Void, Never>?
+  private var updates: AsyncThrowingStream<[ItemRef], Error>?
+  private var tailTask: Task<Void, Never>?
+  private var awaitingTail = false
+  private var tailFailed = false
   private var details: Task<Void, Never>?
   private var slots: [Slot] = []
   private var playlist: Playback?
@@ -53,7 +57,9 @@ import Observation
   }
   var paused: Bool { !transport.playing }
   var hasItem: Bool { current != nil }
-  var preparing: Bool { !hasItem && preparation != nil }
+  var preparing: Bool { !hasItem && (preparation != nil || awaitingTail) }
+  /// The loaded playlist snapshot, including later batches in playback order.
+  var queue: [ItemRef] { playlist?.items ?? [] }
   var total: Int { playlist?.items.count ?? 0 }
   var canAdvance: Bool { index + 1 < total && !exhausted }
   var copy: AudioCopy { slots.first?.track.copy ?? .original }
@@ -79,15 +85,21 @@ import Observation
   }
 
   isolated deinit {
+    tailTask?.cancel()
     if let clock { player.removeTimeObserver(clock) }
     for observer in notifications { NotificationCenter.default.removeObserver(observer) }
   }
 
-  func start(_ list: Playback, using viewer: Viewer, at position: Int = 0) {
+  /// Supply ordered batches on demand. Only Stop or a replacement queue cancels the feed.
+  func start(
+    _ list: Playback, using viewer: Viewer, at position: Int = 0,
+    updates: AsyncThrowingStream<[ItemRef], Error>? = nil
+  ) {
     stop()
     error = nil
     guard list.items.indices.contains(position) else { return }
     self.viewer = viewer
+    self.updates = updates
     playlist = list
     transport.play()
     load(position)
@@ -130,7 +142,7 @@ import Observation
         guard let self else { return }
         self.preparation = nil
         guard let track else {
-          self.finishQueue(failed: true)
+          self.noTrack(in: playlist, backwards: backwards)
           return
         }
         var url = track.url
@@ -141,9 +153,60 @@ import Observation
       } catch {
         guard let self, !Task.isCancelled else { return }
         self.preparation = nil
-        self.finishQueue(failed: true)
+        if let failure = error as? ViewerError, !failure.endsPlayback {
+          self.noTrack(in: playlist, backwards: backwards)
+        } else {
+          self.finishQueue(failed: true)
+        }
       }
     }
+  }
+
+  private func noTrack(in snapshot: Playback, backwards: Bool) {
+    guard !backwards else {
+      finishQueue(failed: true)
+      return
+    }
+    skipped = true
+    // A page may have arrived while a previous/next request checked an older snapshot.
+    if total > snapshot.items.count { prepare(snapshot.items.count) } else { requestTail() }
+  }
+
+  /// Pull only when there is no following file to buffer. A seek or copy change can
+  /// withdraw demand, but must not cancel an in-flight read and lose its page.
+  private func requestTail() {
+    guard let updates else {
+      if skipped || tailFailed { finishQueue(failed: true) }
+      return
+    }
+    awaitingTail = true
+    guard tailTask == nil else { return }
+    tailTask = Task { [weak self] in
+      do {
+        let batch = try await Playback.nextBatch(from: updates)
+        try Task.checkCancellation()
+        self?.receive(batch)
+      } catch {
+        guard let self, !Task.isCancelled else { return }
+        self.tailFailed = true
+        self.receive(nil)
+      }
+    }
+  }
+
+  private func receive(_ batch: [ItemRef]?) {
+    tailTask = nil
+    let needed = awaitingTail
+    awaitingTail = false
+    guard let batch, let playlist else {
+      updates = nil
+      if needed { finishQueue(failed: skipped || tailFailed) }
+      return
+    }
+    let first = total
+    self.playlist = Playback(playlist.items + batch, copy: playlist.copy)
+    if needed { prepare(first) }
+    publish()
   }
 
   private func finishQueue(failed: Bool) {
@@ -202,7 +265,8 @@ import Observation
       let failed = skipped || slots.contains { $0.item.status == .failed }
       slots.removeAll()
       current = nil
-      if preparation == nil { finishQueue(failed: failed) }
+      skipped = failed
+      if preparation == nil && !awaitingTail { finishQueue(failed: failed) }
       return
     }
     guard let position = slots.firstIndex(where: { $0.item === item }) else { return }
@@ -226,7 +290,7 @@ import Observation
           detail.transcripts.first { $0.segments?.isEmpty == false } ?? detail.transcripts.first
       }
     }
-    if index + 1 < total { prepare(index + 1) }
+    if index + 1 < total { prepare(index + 1) } else { requestTail() }
     updateTime()
     if !paused && seekOnReady == 0 { resume() } else { publish() }
   }
@@ -283,6 +347,7 @@ import Observation
   }
 
   private func clearQueue() {
+    awaitingTail = false
     preparation?.cancel()
     preparation = nil
     details?.cancel()
@@ -300,6 +365,10 @@ import Observation
   func stop() {
     guard playlist != nil else { return }
     transport.pause()
+    tailTask?.cancel()
+    tailTask = nil
+    updates = nil
+    tailFailed = false
     clearQueue()
     playlist = nil
     viewer = nil
