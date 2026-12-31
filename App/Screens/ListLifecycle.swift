@@ -4,7 +4,7 @@ import Observation
 
 @MainActor @Observable final class ListLifecycle {
   enum Action {
-    case refresh(ItemRef?)
+    case refresh(ItemRef?, keepPosition: Bool = true)
     case next
   }
   struct Snapshot: Equatable {
@@ -59,18 +59,20 @@ import Observation
     var replacing: Bool
     var start: ResultsList
     var tokens: Set<String>
-    let oldRows = page?.rows ?? []
+    let oldRows: [ResultsList.Row]
     // Don't walk the whole catalogue if the row has disappeared. Look a little beyond the old depth.
     let restorePages = pageTokens.count + 2
     switch action {
-    case .refresh(let row):
-      anchor = row
+    case .refresh(let row, let keepPosition):
+      anchor = keepPosition ? row : nil
+      oldRows = keepPosition ? page?.rows ?? [] : []
       replacing = true
       start = ResultsList(query, scope: scope)
       tokens = []
     case .next:
       guard let page, page.after != nil else { return }
       anchor = nil
+      oldRows = []
       replacing = false
       start = page
       tokens = pageTokens
@@ -86,18 +88,30 @@ import Observation
           return
         }
         let found = anchor.map { id in next.rows.contains { $0.id == id } } ?? true
-        let restoring = replacing && !found && tokens.count < restorePages && next.after != nil
+        // Keep both the anchor and its loaded neighbours. Finding the anchor alone may leave
+        // too little content for List to keep the previous offset, clamping it upwards.
+        let restoring =
+          replacing && (!found || next.rows.count < oldRows.count)
+          && tokens.count < restorePages && next.after != nil
         if !restoring {
           if replacing {
+            restore = nil
+            if let anchor, let row = nearest(to: anchor, old: oldRows, new: next.rows) {
+              let headerChanged =
+                page?.notes != next.notes || page?.indexing != next.indexing
+                || (arrivals?.count ?? 0) > 0
+              let preceding = oldRows.prefix { $0.id != row }.map(\.id)
+              // A native List keeps its offset for stable rows. Realigning that case jumps.
+              if headerChanged || preceding != next.rows.prefix(while: { $0.id != row }).map(\.id) {
+                restore = Restore(row: row)
+              }
+            }
             if let marker = next.marker { snapshot = Snapshot(marker: marker) }
             count = nil
             countTokens = []
             countFinished = false
             counting = false
             arrivals = nil
-            if let anchor, let row = nearest(to: anchor, old: oldRows, new: next.rows) {
-              restore = Restore(row: row)
-            }
             replacing = false
           }
           page = next
