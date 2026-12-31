@@ -10,7 +10,9 @@ struct TypePicker: View {
 
   var body: some View {
     FilterChoiceList(
-      title: title, options: options, selection: $selection, search: $search, manual: manual)
+      title: title, options: options, selection: $selection, search: $search, manual: manual
+    )
+    .filterFixtureTextSize()
   }
 }
 
@@ -41,6 +43,7 @@ struct IdentityPicker: View {
       selection: Binding(get: { selected.map { [$0] } ?? [] }, set: { selected = $0.last }),
       search: $search, message: message
     )
+    .filterFixtureTextSize()
     .task(id: term) {
       let lookup = term
       if lookup.isEmpty && initial != nil { return }
@@ -61,25 +64,29 @@ private struct FilterChoiceList: View {
   @Binding var search: String
   var manual = false
   var message: String?
+  @Environment(\.dynamicTypeSize) private var textSize
 
   var body: some View {
     let term = search.trimmingCharacters(in: .whitespacesAndNewlines)
     let visible = matching(term)
     List {
       if !selection.isEmpty {
-        Section("Selected") {
+        Section {
           ForEach(selection) { row($0, selected: true) }
+        } header: {
+          FilterSectionTitle("Selected")
         }
       }
       if !visible.isEmpty {
-        Section("Available") {
+        Section {
           ForEach(visible) { row($0, selected: false) }
+        } header: {
+          FilterSectionTitle("Available")
         }
       } else if let message {
-        Text(message).foregroundStyle(.secondary)
+        Text(message)
       } else if selection.isEmpty {
         Text(term.isEmpty ? "No choices from the viewer" : "No matching choices")
-          .foregroundStyle(.secondary)
       }
       if manual && !term.isEmpty && !options.contains(where: { $0.id == term })
         && !selection.contains(where: { $0.id == term })
@@ -89,13 +96,14 @@ private struct FilterChoiceList: View {
             selection.append(FilterChoice(term))
             search = ""
           }
+          .tint(Color.primary)
         } else {
           Text("Enter up to 500 characters, without null characters.")
         }
       }
     }
     .navigationTitle(title)
-    .searchable(text: $search, prompt: "Find a choice")
+    .searchable(text: $search, prompt: textSize.isAccessibilitySize ? "Find" : "Find a choice")
     .autocorrectionDisabled()
     .textInputAutocapitalization(.never)
     .scrollDismissesKeyboard(.interactively)
@@ -118,14 +126,18 @@ private struct FilterChoiceList: View {
       HStack(alignment: .firstTextBaseline) {
         VStack(alignment: .leading) {
           Text(choice.title)
-          if let detail = choice.detail { Text(detail).font(.caption).foregroundStyle(.secondary) }
+          if let detail = choice.detail { Text(detail).font(.subheadline) }
         }
-        Spacer()
+        .fixedSize(horizontal: false, vertical: true)
+        Spacer(minLength: 8)
         if selected { Image(systemName: "checkmark").accessibilityHidden(true) }
       }
-      .frame(minHeight: 44, alignment: .leading)
+      .font(.body)
+      .foregroundStyle(Color.primary)
+      .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
       .contentShape(Rectangle())
     }
+    .buttonStyle(.plain)
     .accessibilityAddTraits(selected ? .isSelected : [])
     .accessibilityIdentifier("filter-choice-value-\(choice.id)")
     .accessibilityHint(selected ? "Removes this choice" : "Selects this choice")

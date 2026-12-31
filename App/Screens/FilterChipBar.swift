@@ -10,7 +10,7 @@ struct FilterChipBar: View {
 
   var body: some View {
     if !chips.isEmpty {
-      Section("Active filters") {
+      Section {
         LazyVGrid(
           columns: textSize.isAccessibilitySize
             ? [GridItem(.flexible(), alignment: .leading)]
@@ -21,15 +21,41 @@ struct FilterChipBar: View {
             Button {
               remove(chip.id)
             } label: {
-              Label(chip.title, systemImage: "xmark").multilineTextAlignment(.leading)
-                .frame(minHeight: 36)
+              HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Image(systemName: "xmark")
+                  .font(.caption.weight(.semibold))
+                  .accessibilityHidden(true)
+                Text(chip.title)
+                  .fixedSize(horizontal: false, vertical: true)
+                  .multilineTextAlignment(.leading)
+              }
+              .font(.body)
+              .foregroundStyle(Color.primary)
+              .padding(.horizontal, 12)
+              .padding(.vertical, 4)
+              .frame(minHeight: 44, alignment: .leading)
+              .background(Color.primary.opacity(0.09), in: RoundedRectangle(cornerRadius: 12))
+              .overlay {
+                RoundedRectangle(cornerRadius: 12)
+                  .strokeBorder(Color.primary.opacity(0.55))
+                  .allowsHitTesting(false)
+                  .accessibilityHidden(true)
+              }
             }
-            .buttonStyle(.bordered)
-            .buttonBorderShape(.capsule)
+            .buttonStyle(.plain)
             .accessibilityLabel("Remove \(chip.title)")
           }
         }
-        Button("Clear all filters", systemImage: "xmark.circle", action: clear)
+        Button(action: clear) {
+          Label("Clear all filters", systemImage: "xmark.circle")
+            .font(.body)
+            .fixedSize(horizontal: false, vertical: true)
+            .foregroundStyle(Color.primary)
+            .frame(minHeight: 44, alignment: .leading)
+        }
+        .buttonStyle(.plain)
+      } header: {
+        FilterSectionTitle("Active filters")
       }
     }
   }
@@ -42,6 +68,7 @@ struct FilterDateSuggestion: View {
   var body: some View {
     if case .http(_, let problem?) = error, let dates = problem.suggest, dates.from < dates.to {
       Button("Use suggested dates", systemImage: "calendar") { apply(dates) }
+        .tint(Color.primary)
     }
   }
 }
