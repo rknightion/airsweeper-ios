@@ -8,6 +8,7 @@ struct SearchRows: View {
   var applied = ""
   var clear: (() -> Void)? = nil
   var controls: OrderControls? = nil
+  var showsPositionMap = false
   @Environment(Library.self) private var library
   @Environment(ViewerNotices.self) private var notices: ViewerNotices?
   @Environment(\.scenePhase) private var phase
@@ -44,6 +45,10 @@ struct SearchRows: View {
     ScrollViewReader { proxy in
       List {
         if let controls { controls }
+        if showsPositionMap {
+          // The navigation bar hides toolbar actions while search is active.
+          FilteredPositionMapLink(query: query)
+        }
         if let groups {
           Picker("Show", selection: groups) {
             Text("Calls").tag(false)

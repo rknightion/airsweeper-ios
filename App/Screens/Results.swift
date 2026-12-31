@@ -48,7 +48,8 @@ struct Results: View {
               : {
                 filters = SearchOptions()
                 submit()
-              }
+              },
+            showsPositionMap: true
           )
           .id(scope)
           .id(revision)
