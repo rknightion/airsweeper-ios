@@ -4,15 +4,20 @@ import SwiftUI
 struct DayView: View {
   @Environment(Library.self) private var library
   @Environment(\.colorScheme) private var colorScheme
+  @Environment(\.scenePhase) private var phase
   @State private var state = ReadState<Day>()
   @State private var date: String?
   @State private var words = ""
   @State private var submitted = ""
-  @State private var request = UUID()
+  @State private var work = ScreenRequest(())
+  @State private var visible = false
+
+  private var active: Bool { visible && phase == .active }
 
   var body: some View {
+    let request = active ? work.id : nil
     List {
-      ReadStatus(state: state) { request = UUID() }
+      ReadStatus(state: state) { work.send(()) }
       if let day = state.value {
         Section {
           DatePicker(
@@ -87,19 +92,26 @@ struct DayView: View {
       }
     }
     .navigationTitle("Daily summary")
-    .toolbar {
-      Button("Refresh", systemImage: "arrow.clockwise") { request = UUID() }
+    .toolbar { Button("Refresh", systemImage: "arrow.clockwise") { work.send(()) } }
+    .onAppear { visible = true }
+    .onDisappear {
+      visible = false
+      work.releasePull()
     }
+    .onChange(of: phase) { if phase != .active { work.releasePull() } }
+    .refreshable { @MainActor in if active { await work.refresh(()) } }
     .task(id: request) {
-      await state.load {
-        try await library.viewer.day(date: date, words: submitted.isEmpty ? nil : submitted)
+      await work.perform(request) { _ in
+        await state.load {
+          try await library.viewer.day(date: date, words: submitted.isEmpty ? nil : submitted)
+        }
       }
     }
   }
 
   private func select(_ label: String?) {
     date = label
-    request = UUID()
+    work.send(())
   }
 
   private func search() {

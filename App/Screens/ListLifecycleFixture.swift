@@ -1,4 +1,5 @@
 #if DEBUG
+  import AirsweeperKit
   import Foundation
   #if canImport(FoundationNetworking)
     import FoundationNetworking
@@ -14,14 +15,47 @@
     private var firstPages = 0
     private var continuations = 0
     private var arrivals = 0
+    private var awayBaseline: Int?
+
+    func events(_ receive: @Sendable (ViewerEvent) async -> Void) async throws {
+      guard Self.scenario == "visibility" else { throw ViewerError.http(404, nil) }
+      await receive(.ready(unread: 0))
+      while !Task.isCancelled {
+        try await Task.sleep(for: .seconds(1))
+        if awayBaseline != nil { await receive(.arrival) }
+      }
+    }
 
     func reply(to url: URL) async throws -> (Data, URLResponse)? {
       guard let scenario = Self.scenario else { return nil }
+      try Task.checkCancellation()
       let after = URLComponents(url: url, resolvingAgainstBaseURL: false)?
         .queryItems?.first { $0.name == "after" }?.value
       let reply: String
       var status = 200
       switch url.path {
+      case "/api/v1/search" where scenario == "position":
+        if after == nil {
+          firstPages += 1
+          reply = resultPage(
+            (1...12).map { hit("Example row \($0)", key: key($0), kind: "signal") },
+            after: "position-next")
+        } else {
+          reply = resultPage(
+            (13...23).map {
+              hit(
+                firstPages > 1 ? "Updated row \($0)" : "Example row \($0)", key: key($0),
+                kind: "signal")
+            }, after: nil)
+        }
+      case let path where scenario == "position" && path.hasPrefix("/api/v1/items/"):
+        reply = """
+          {"key":"\(url.lastPathComponent)","recording":"\(Self.recording)","type":"Example detail",
+           "moved":false,"encrypted":false,"kind":"signal","texts":[],"transcripts":[],
+           "identities":[],"heard":[],"call":[],"readings":[],"signal":[],"fields":[],"source":[],
+           "corrections":[],"position":[],"setup":[],"runs":[],"copies":[],
+           "checks":{"payload":[],"corrected":[],"certainty":[],"other":[]}}
+          """
       case "/api/v1/search" where ["continue", "stop", "expiry"].contains(scenario):
         if after == nil {
           firstPages += 1
@@ -48,13 +82,27 @@
         if scenario == "screens" {
           if after != nil { try await Task.sleep(for: .seconds(30)) }
           reply = #"{"count":1,"state":"working","after":"count-next"}"#
+        } else if scenario == "position" {
+          reply = #"{"count":23,"state":"exact"}"#
         } else {
           reply = #"{"count":2,"state":"exact"}"#
         }
-      case "/api/v1/search/arrivals" where scenario == "retry":
+      case "/api/v1/search/arrivals" where scenario == "retry" || scenario == "visibility":
         arrivals += 1
-        status = arrivals == 1 ? 503 : 200
+        status = scenario == "retry" && arrivals == 1 ? 503 : 200
         reply = #"{"count":1,"state":"exact"}"#
+      case "/api/v1/day" where scenario == "visibility":
+        let state: String
+        if let awayBaseline {
+          state = arrivals == awayBaseline ? "empty" : "pending"
+        } else {
+          awayBaseline = arrivals
+          state = "pending"
+        }
+        reply = """
+          {"date":"2025-01-02","calendar":[],"from":"2025-01-02T00:00:00Z",
+           "to":"2025-01-03T00:00:00Z","loading":false,"history":0,"state":"\(state)"}
+          """
       default:
         return nil
       }
@@ -65,18 +113,26 @@
       return (Data(reply.utf8), response)
     }
 
+    private static let recording = String(repeating: "1", count: 32)
+
+    private func key(_ number: Int) -> String { String(format: "%032x", number) }
+
+    private func hit(_ title: String, key: String, kind: String) -> String {
+      """
+      {"key":"\(key)","recording":"\(Self.recording)","title":"\(title)","type":"example",
+       "t":"2025-01-02T12:00:00Z","kind":"\(kind)","freq_hz":1000000,"checked":"none",
+       "encrypted":false,"identities":[],"tags":[]}
+      """
+    }
+
     private func page(_ title: String? = nil, after: String? = nil) -> String {
-      let items =
-        title.map {
-          """
-          {"key":"example-call","recording":"fixture-recording","title":"\($0)","type":"example",
-           "t":"2025-01-02T12:00:00Z","kind":"call","freq_hz":1000000,"checked":"none",
-           "encrypted":false,"identities":[],"tags":[]}
-          """
-        } ?? ""
+      resultPage(title.map { [hit($0, key: key(1), kind: "call")] } ?? [], after: after)
+    }
+
+    private func resultPage(_ items: [String], after: String?) -> String {
       let cursor = after.map { "\"\($0)\"" } ?? "null"
       return """
-        {"items":[\(items)],"filter":{},"marker":"start","after":\(cursor),
+        {"items":[\(items.joined(separator: ","))],"filter":{},"marker":"start","after":\(cursor),
          "complete":\(after == nil),"loading":false,"indexing":false,"notes":[]}
         """
     }
