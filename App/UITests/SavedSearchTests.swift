@@ -6,6 +6,36 @@ final class SavedSearchTests: XCTestCase {
   @MainActor func testDark() { captureScreens("dark") }
   @MainActor func testLargestText() { captureScreens("largest") }
 
+  @MainActor func testSaveSearchFromSubmittedResults() {
+    let app = launch("light", extra: ["-fixture-save-submitted-search"])
+    defer { app.terminate() }
+    guard tap(app.buttons["Calls"].firstMatch), tap(app.buttons["Filters"]) else { return }
+    let audio = app.switches["Has audio"].firstMatch
+    guard app.revealResult(audio), tap(audio), tap(app.buttons["Apply"]) else {
+      return XCTFail("Could not apply the audio filter")
+    }
+    let search = app.searchFields.firstMatch
+    guard app.revealResult(search, towardsTop: true), tap(search) else {
+      return XCTFail("Could not open the search field")
+    }
+    search.typeText("example tone\n")
+    guard app.revealResult(label(app, containing: "Submitted search result")) else {
+      return XCTFail("The submitted query did not return its fixture result")
+    }
+    let toolbarAction = app.navigationBars.descendants(matching: .any)["save-search"].firstMatch
+    let save = element(app, "save-search")
+    guard !toolbarAction.exists, app.revealResult(save, towardsTop: true) else {
+      return XCTFail("Save search is not reachable inside the submitted results")
+    }
+    guard tap(save) else { return }
+    let name = app.textFields["saved-search-name"]
+    guard tap(name) else { return }
+    name.typeText("Example filtered search")
+    guard tap(app.buttons["Save"]) else { return }
+    // Only a POST carrying the submitted words, audio chip, speech and order can succeed.
+    XCTAssertTrue(app.staticTexts["Saved on the viewer"].waitForExistence(timeout: 10))
+  }
+
   @MainActor func testSaveRunFollowDeleteAndRefreshStaleMark() {
     let app = launch("light")
     defer { app.terminate() }
@@ -97,22 +127,26 @@ final class SavedSearchTests: XCTestCase {
   @MainActor private func captureScreens(_ style: String) {
     let app = launch(style)
     defer { app.terminate() }
-    guard tap(element(app, "save-search")) else { return }
-    XCTAssertTrue(app.textFields["saved-search-name"].waitForExistence(timeout: 10))
+    let save = element(app, "save-search")
+    guard app.revealResult(save), tap(save) else { return XCTFail("Missing Save search") }
+    XCTAssertTrue(app.revealResult(app.textFields["saved-search-name"]))
     attach(app, "\(style)-save-search")
     guard tap(app.buttons["Cancel"]), openSavedSearches(app) else { return }
-    XCTAssertTrue(element(app, "run-saved-search").waitForExistence(timeout: 10))
+    XCTAssertTrue(app.revealResult(element(app, "run-saved-search")))
     attach(app, "\(style)-saved-searches")
     if style == "light" { XCTAssertNoThrow(try app.performAccessibilityAudit()) }
-    guard tap(element(app, "rename-saved-search", label: "Rename Example watch")) else { return }
-    XCTAssertTrue(app.textFields["rename-search-name"].waitForExistence(timeout: 10))
+    let rename = element(app, "rename-saved-search", label: "Rename Example watch")
+    guard app.revealResult(rename), tap(rename) else { return XCTFail("Missing Rename search") }
+    XCTAssertTrue(app.revealResult(app.textFields["rename-search-name"]))
     attach(app, "\(style)-rename-search")
-    guard tap(app.buttons["Cancel"]), tap(element(app, "following")) else { return }
+    let following = element(app, "following")
+    guard tap(app.buttons["Cancel"]), app.revealResult(following, towardsTop: true), tap(following)
+    else { return XCTFail("Missing Following") }
     let row = element(app, "followed-search", label: "Example watch")
-    XCTAssertTrue(row.waitForExistence(timeout: 10))
+    XCTAssertTrue(app.revealResult(row))
     attach(app, "\(style)-following")
     guard tap(row) else { return }
-    XCTAssertTrue(label(app, containing: "Unheard calls").waitForExistence(timeout: 10))
+    XCTAssertTrue(app.revealResult(label(app, containing: "Unheard calls")))
     attach(app, "\(style)-unheard-calls")
   }
 

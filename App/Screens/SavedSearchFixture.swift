@@ -24,6 +24,9 @@
     func reply(_ request: URLRequest) throws -> (Data, URLResponse)? {
       guard let url = request.url else { return nil }
       let method = request.httpMethod
+      let submittedTest = ProcessInfo.processInfo.arguments.contains(
+        "-fixture-save-submitted-search")
+      let submittedWords = "example tone"
       let savedPath = "/api/v1/edits/saved-searches"
       let followPath = "/api/v1/follows"
       let key = "0123456789abcdef0123456789abcdef"
@@ -36,16 +39,24 @@
       var status = 200
       let data: Data
       switch (method, url.path) {
+      case ("GET", "/api/v1/search") where submittedTest:
+        let fields = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems
+        guard fields?.first(where: { $0.name == "q" })?.value == submittedWords else { return nil }
+        let reply = try ViewerFixture.orderReply(url).replacingOccurrences(
+          of: #""title":"Test call""#, with: #""title":"Submitted search result""#)
+        data = Data(reply.utf8)
       case ("GET", savedPath):
         let payload = [Value.object(sample)] + (added.map { [Value.object($0)] } ?? [])
         data = try JSONEncoder().encode(["searches": payload])
       case ("POST", savedPath):
         guard let body = request.httpBody else { throw ViewerError.invalidRequest }
         var draft = try JSONDecoder().decode([String: Value].self, from: body)
+        let conditions = submittedTest ? ["audio", "transcript"] : ["transcript"]
         guard draft["sort"] == .string("longest"), case .object(let filters) = draft["filters"],
           filters["kind"] == .array([.string("call")]),
-          filters["has"] == .array([.string("transcript")]),
-          filters["call_visibility"] == .array([.string("visible")])
+          filters["has"] == .array(conditions.map(Value.string)),
+          filters["call_visibility"] == .array([.string("visible")]),
+          !submittedTest || filters["q"] == .array([.string(submittedWords)])
         else { throw ViewerError.invalidRequest }
         draft["id"] = .string(newID)
         added = draft
