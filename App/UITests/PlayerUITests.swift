@@ -25,27 +25,39 @@ final class PlayerUITests: XCTestCase {
     let second = app.buttons["Second part"]
     XCTAssertTrue(second.waitForExistence(timeout: 10))
     XCTAssertTrue(open.waitForNonExistence(timeout: 5), "Mini player remains accessible")
-    XCTAssertEqual(app.buttons.matching(identifier: "Next call").count, 1)
-    XCTAssertEqual(app.buttons.matching(identifier: "Stop").count, 1)
-    XCTAssertTrue(app.buttons["Stop"].isHittable)
-    XCTAssertTrue(app.buttons["Done"].isHittable)
-    let position = app.sliders.firstMatch
+    XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label == 'Next call'")).count, 1)
+    XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label == 'Stop'")).count, 1)
+    XCTAssertTrue(app.buttons["player.full.stop"].isHittable)
+    XCTAssertTrue(app.buttons["player.full.done"].isHittable)
+    let position = app.sliders["Position"]
     XCTAssertTrue(position.wait(for: \.isEnabled, toEqual: true, timeout: 10))
     XCTAssertTrue(app.buttons["Forward 10 seconds"].isHittable)
     capture(app, "\(style)-player")
     if style == "light" {
       try app.performAccessibilityAudit()
+      let elapsed = app.staticTexts["player.elapsed"]
+      let remaining = app.staticTexts["player.remaining"]
+      let initialElapsed = elapsed.label
+      let initialRemaining = remaining.label
+      position.adjust(toNormalizedSliderPosition: 0.25)
+      XCTAssertNotEqual(elapsed.label, initialElapsed)
+      XCTAssertNotEqual(remaining.label, initialRemaining)
+      XCTAssertEqual(position.value as? String, elapsed.label)
       second.tap()
       XCTAssertTrue(app.buttons["Pause"].waitForExistence(timeout: 5))
       XCTAssertTrue(second.wait(for: \.isSelected, toEqual: true, timeout: 5))
-      app.buttons["Next call"].tap()
+      app.buttons["player.full.next"].tap()
       let previous = app.buttons["Previous call"]
       XCTAssertTrue(previous.wait(for: \.isEnabled, toEqual: true, timeout: 5))
       previous.tap()
-      app.buttons["Done"].tap()
+      app.buttons["player.full.done"].tap()
       XCTAssertTrue(open.waitForExistence(timeout: 5))
-      app.buttons["Stop"].tap()
+      app.buttons["player.mini.stop"].tap()
       XCTAssertTrue(open.waitForNonExistence(timeout: 5))
+    } else {
+      app.buttons["player.full.stop"].tap()
+      XCTAssertTrue(position.waitForNonExistence(timeout: 5))
+      XCTAssertFalse(open.exists)
     }
   }
 

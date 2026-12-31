@@ -13,31 +13,52 @@ private struct MiniPlayer: View {
   @State private var expanded = false
 
   var body: some View {
-    if player.hasItem || player.preparing {
-      HStack(spacing: 4) {
-        Button {
-          expanded = true
-        } label: {
-          ViewThatFits(in: .horizontal) {
-            Label(status, systemImage: "chevron.up").fixedSize()
-            Image(systemName: "chevron.up")
-          }
-          .frame(minWidth: 44, minHeight: 44)
-        }
-        .accessibilityLabel("Open player")
-        .accessibilityValue(status)
-        Spacer(minLength: 0)
-        PlayPause()
-        if player.canAdvance {
-          TransportButton("Next call", "forward.end.fill") { player.advance() }
-        }
-        TransportButton("Stop", "stop.fill") { player.stop() }
-      }
-      .padding(.horizontal)
-      .padding(.vertical, 4)
-      .background(.bar)
-      .sheet(isPresented: $expanded) { FullPlayer() }
+    // Keep the presenter alive, but remove the second set of controls while the sheet is up.
+    VStack(spacing: 0) {
+      if !expanded && (player.hasItem || player.preparing) { controls }
     }
+    .sheet(isPresented: $expanded) {
+      #if DEBUG
+        // A sheet starts a new presentation and can drop the host's fixture text size.
+        if ViewerFixture.selected == .largest {
+          FullPlayer().dynamicTypeSize(.accessibility5)
+        } else {
+          FullPlayer()
+        }
+      #else
+        FullPlayer()
+      #endif
+    }
+    .onChange(of: player.hasItem || player.preparing) {
+      if !player.hasItem && !player.preparing { expanded = false }
+    }
+  }
+
+  private var controls: some View {
+    HStack(spacing: 4) {
+      Button {
+        expanded = true
+      } label: {
+        ViewThatFits(in: .horizontal) {
+          Label(status, systemImage: "chevron.up").fixedSize()
+          Image(systemName: "chevron.up")
+        }
+        .frame(minWidth: 44, minHeight: 44)
+      }
+      .accessibilityLabel("Open player")
+      .accessibilityValue(status)
+      Spacer(minLength: 0)
+      PlayPause()
+      if player.canAdvance {
+        TransportButton("Next call", "forward.end.fill") { player.advance() }
+          .accessibilityIdentifier("player.mini.next")
+      }
+      TransportButton("Stop", "stop.fill") { player.stop() }
+        .accessibilityIdentifier("player.mini.stop")
+    }
+    .padding(.horizontal)
+    .padding(.vertical, 4)
+    .background(.bar)
   }
 
   private var status: String {
@@ -86,39 +107,72 @@ private struct FullPlayer: View {
   @State private var preview: Double?
 
   var body: some View {
-    NavigationStack {
-      VStack(spacing: 12) {
-        if player.preparing {
-          ProgressView("Buffering")
-        } else {
-          timeline
-          HStack(spacing: 6) {
-            TransportButton("Previous call", "backward.end.fill") { player.previous() }
-              .disabled(player.index == 0)
-            TransportButton("Back 10 seconds", "gobackward.10") { player.seek(player.elapsed - 10) }
-              .disabled(player.duration == 0)
-            PlayPause()
-            TransportButton("Forward 10 seconds", "goforward.10") {
-              player.seek(player.elapsed + 10)
-            }
+    VStack(spacing: 12) {
+      header
+      if player.preparing {
+        ProgressView("Buffering")
+      } else {
+        timeline
+        HStack(spacing: 6) {
+          TransportButton("Previous call", "backward.end.fill") { player.previous() }
+            .disabled(player.index == 0)
+          TransportButton("Back 10 seconds", "gobackward.10") { player.seek(player.elapsed - 10) }
             .disabled(player.duration == 0)
-            TransportButton("Next call", "forward.end.fill") { player.advance() }
-              .disabled(!player.canAdvance)
+          PlayPause()
+          TransportButton("Forward 10 seconds", "goforward.10") {
+            player.seek(player.elapsed + 10)
           }
-          options
-          Divider()
-          TranscriptPlayer()
+          .disabled(player.duration == 0)
+          TransportButton("Next call", "forward.end.fill") { player.advance() }
+            .disabled(!player.canAdvance)
+            .accessibilityIdentifier("player.full.next")
         }
+        options
+        Divider()
+        TranscriptPlayer()
       }
-      .padding(.horizontal)
-      .navigationTitle("Radio call")
-      .navigationBarTitleDisplayMode(.inline)
-      .toolbar {
-        ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
-        ToolbarItem(placement: .cancellationAction) { Button("Stop") { player.stop() } }
-      }
-      .onChange(of: player.index) { preview = nil }
     }
+    .padding(.horizontal)
+    .padding(.top, 12)
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    .background(Color(uiColor: .systemBackground))
+    .onChange(of: player.index) { preview = nil }
+  }
+
+  // The navigation bar's glass buttons do not scale with accessibility text sizes.
+  private var header: some View {
+    VStack(spacing: 8) {
+      if typeSize.isAccessibilitySize { title }
+      HStack {
+        headerButton("Stop") { player.stop() }
+          .accessibilityIdentifier("player.full.stop")
+        Spacer(minLength: 4)
+        if !typeSize.isAccessibilitySize {
+          title
+          Spacer(minLength: 4)
+        }
+        headerButton("Done") { dismiss() }
+          .accessibilityIdentifier("player.full.done")
+      }
+    }
+  }
+
+  private var title: some View {
+    Text("Radio call").font(.headline).accessibilityAddTraits(.isHeader)
+  }
+
+  private func headerButton(_ label: LocalizedStringKey, action: @escaping () -> Void) -> some View
+  {
+    Button(action: action) {
+      Text(label)
+        .font(.body.weight(.semibold))
+        .foregroundStyle(.primary)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .frame(minWidth: 44, minHeight: 44)
+        .background(Color(uiColor: .secondarySystemBackground), in: .rect(cornerRadius: 12))
+    }
+    .buttonStyle(.plain)
   }
 
   private var timeline: some View {
@@ -141,8 +195,10 @@ private struct FullPlayer: View {
       }
       HStack {
         Text(time(preview ?? player.elapsed))
+          .accessibilityIdentifier("player.elapsed")
         Spacer()
         Text("−" + time(player.duration - (preview ?? player.elapsed)))
+          .accessibilityIdentifier("player.remaining")
       }
       .monospacedDigit()
       .font(.caption)
