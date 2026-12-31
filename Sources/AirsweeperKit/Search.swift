@@ -5,7 +5,7 @@ public struct Filter: Codable, Sendable {
   public enum Has: String, Codable, Sendable {
     case audio, note, tag, favourite, correction, position
   }
-  public enum MessageGroup: String, Codable, Sendable { case messages, pages, batches }
+  public enum MessageGroup: String, Codable, Sendable { case messages, pages, batches, reports }
 
   public struct Bounds: Codable, Sendable {
     public var low, high, above, upto: Double?
@@ -86,28 +86,127 @@ public struct Filter: Codable, Sendable {
     }
   }
 
-  public var words: [Word]?
-  public var identities: [Party]?
-  public var kinds: [Kind]?
-  public var checks: [Check]?
-  public var has: [Has]?
-  public var fields: [Field]?
-  public var roles, types, receivers, recordings, decoders, frameTypes, modulations, signalGroups,
-    tags: [String]?
-  public var from, to: Date?
-  public var frequencies: [Frequency]?
-  public var snrDb, levelDb, widthHz, seconds: Bounds?
-  public var encrypted, routine: Bool?
-  public var messageGroup: MessageGroup?
-  public fileprivate(set) var mode: Search.Mode?
+  public var words: [Word]? { didSet { replace(.words, words) } }
+  public var identities: [Party]? { didSet { replace(.identities, identities) } }
+  public var kinds: [Kind]? { didSet { replace(.kinds, kinds) } }
+  public var checks: [Check]? { didSet { replace(.checks, checks) } }
+  public var has: [Has]? { didSet { replace(.has, has) } }
+  public var fields: [Field]? { didSet { replace(.fields, fields) } }
+  public var roles: [String]? { didSet { replace(.roles, roles) } }
+  public var types: [String]? { didSet { replace(.types, types) } }
+  public var receivers: [String]? { didSet { replace(.receivers, receivers) } }
+  public var recordings: [String]? { didSet { replace(.recordings, recordings) } }
+  public var decoders: [String]? { didSet { replace(.decoders, decoders) } }
+  public var frameTypes: [String]? { didSet { replace(.wireFrameTypes, frameTypes) } }
+  public var modulations: [String]? { didSet { replace(.modulations, modulations) } }
+  public var signalGroups: [String]? { didSet { replace(.wireSignalGroups, signalGroups) } }
+  public var tags: [String]? { didSet { replace(.tags, tags) } }
+  public var from: Date? { didSet { replace(.from, from) } }
+  public var to: Date? { didSet { replace(.to, to) } }
+  public var frequencies: [Frequency]? { didSet { replace(.frequencies, frequencies) } }
+  public var snrDb: Bounds? { didSet { replace(.wireSnrDb, snrDb) } }
+  public var levelDb: Bounds? { didSet { replace(.wireLevelDb, levelDb) } }
+  public var widthHz: Bounds? { didSet { replace(.wireWidthHz, widthHz) } }
+  public var seconds: Bounds? { didSet { replace(.seconds, seconds) } }
+  public var encrypted: Bool? { didSet { replace(.encrypted, encrypted) } }
+  public var routine: Bool? { didSet { replace(.routine, routine) } }
+  public var messageGroup: MessageGroup? { didSet { replace(.wireMessageGroup, messageGroup) } }
+  public fileprivate(set) var mode: Search.Mode? { didSet { replace(.mode, mode) } }
+
+  private enum Key: String, CodingKey {
+    case words, identities, kinds, checks, has, fields, roles, types, receivers, recordings,
+      decoders
+    case frameTypes, modulations, signalGroups, tags, from, to, frequencies
+    case snrDb, levelDb, widthHz, seconds, encrypted, routine, messageGroup, mode
+    case wireFrameTypes = "frame_types"
+    case wireSignalGroups = "signal_groups"
+    case wireSnrDb = "snr_db"
+    case wireLevelDb = "level_db"
+    case wireWidthHz = "width_hz"
+    case wireMessageGroup = "message_group"
+  }
+
+  private struct WireValue: Encodable, Sendable {
+    let value: any Encodable & Sendable
+
+    func encode(to encoder: Encoder) throws {
+      var container = encoder.singleValueContainer()
+      try container.encode(value)
+    }
+  }
+
+  // Decode the literal JSON object independently of the typed view. Dictionary coding keeps
+  // keys as sent; the viewer's snake-case strategy must not rename or merge unknown fields.
+  // Assigning a typed property replaces that whole field without changing other fields.
+  private var wire: [String: WireValue] = [:]
+
+  fileprivate var hasWireMode: Bool {
+    wire[Key.mode.rawValue].map { ($0.value as? Value) != .null } ?? false
+  }
+
+  private mutating func replace(_ key: Key, _ value: (any Encodable & Sendable)?) {
+    wire[key.rawValue] = value.map { WireValue(value: $0) }
+  }
 
   public init() {}
+
+  public init(from decoder: Decoder) throws {
+    let original = try decoder.singleValueContainer().decode([String: Value].self)
+    let decoded = try decoder.container(keyedBy: Key.self)
+    func value<T: Decodable>(_ key: Key, _ alias: Key? = nil) -> T? {
+      (try? decoded.decode(T.self, forKey: key))
+        ?? alias.flatMap { try? decoded.decode(T.self, forKey: $0) }
+    }
+    func choices<T: RawRepresentable>(_ key: Key) -> [T]? where T.RawValue == String {
+      guard case .array(let values) = original[key.rawValue] else { return nil }
+      return values.compactMap {
+        guard case .string(let name) = $0 else { return nil }
+        return T(rawValue: name)
+      }
+    }
+    words = value(.words)
+    identities = value(.identities)
+    kinds = choices(.kinds)
+    checks = choices(.checks)
+    has = choices(.has)
+    fields = value(.fields)
+    roles = value(.roles)
+    types = value(.types)
+    receivers = value(.receivers)
+    recordings = value(.recordings)
+    decoders = value(.decoders)
+    frameTypes = value(.frameTypes, .wireFrameTypes)
+    modulations = value(.modulations)
+    signalGroups = value(.signalGroups, .wireSignalGroups)
+    tags = value(.tags)
+    from = value(.from)
+    to = value(.to)
+    frequencies = value(.frequencies)
+    snrDb = value(.snrDb, .wireSnrDb)
+    levelDb = value(.levelDb, .wireLevelDb)
+    widthHz = value(.widthHz, .wireWidthHz)
+    seconds = value(.seconds)
+    encrypted = value(.encrypted)
+    routine = value(.routine)
+    messageGroup = value(.messageGroup, .wireMessageGroup)
+    mode = value(.mode)
+    wire = original.mapValues { WireValue(value: $0) }
+  }
+
+  public func encode(to encoder: Encoder) throws {
+    var container = encoder.singleValueContainer()
+    try container.encode(wire)
+  }
 }
 
 public struct Search: Sendable {
   public enum Mode: String, Codable, Sendable { case exact, fuzzy }
   public var text: String
-  public var mode: Mode
+  public var mode: Mode {
+    get { selectedMode ?? filter.mode ?? .exact }
+    set { selectedMode = newValue }
+  }
+  private var selectedMode: Mode?
   public var zone: String?
   public var filter: Filter
   public var limit: Int
@@ -119,8 +218,7 @@ public struct Search: Sendable {
     self.text = text
     self.filter = filter
     self.limit = limit
-    self.mode = mode ?? filter.mode ?? .exact
-    self.filter.mode = nil
+    self.selectedMode = mode
     self.zone = zone
   }
 
@@ -132,8 +230,15 @@ public struct Search: Sendable {
       var container = encoder.singleValueContainer()
       try container.encode(timestamp(date))
     }
-    let json = String(decoding: try encoder.encode(filter), as: UTF8.self)
-    return ["q": text, "zone": zone, "mode": mode.rawValue, "filter": json]
+    var outgoing = filter
+    if selectedMode != nil { outgoing.mode = nil }
+    // If the filter has a newer mode, let the viewer read it from the filter instead
+    // of supplying an explicit default that can change how the viewer reads the query.
+    let queryMode =
+      selectedMode?.rawValue ?? filter.mode?.rawValue
+      ?? (filter.hasWireMode ? nil : Mode.exact.rawValue)
+    let json = String(decoding: try encoder.encode(outgoing), as: UTF8.self)
+    return ["q": text, "zone": zone, "mode": queryMode, "filter": json]
   }
 
   func page(_ after: String?) throws -> [String: String?] {

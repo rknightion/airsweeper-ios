@@ -76,6 +76,14 @@ public struct Item: Located, Decodable {
   public let checks: Checks
   public let copies: [Copy]
 
+  /// The catalogue id uses the viewer's type value, not the display name in `type`.
+  public var guideID: String? {
+    for part in source where part.name == "type" && part.hidden == nil {
+      if case .string(let name) = part.value, !name.isEmpty { return "type:" + name }
+    }
+    return nil
+  }
+
   public struct Checks: Decodable, Sendable {
     public let payload, corrected, certainty, other: [Part]
   }
