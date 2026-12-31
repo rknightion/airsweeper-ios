@@ -42,9 +42,14 @@ private struct PositionMapView: View {
   let source: Source
   @Environment(Library.self) private var library
   @State private var positions = ReadState<Matches>()
-  @State private var request = UUID()
-  @State private var append = false
+  @State private var work = ScreenRequest<Load>(.first)
+  @State private var lastLoad = Load.first
   @State private var consent = false
+
+  private enum Load {
+    case first
+    case more(after: String)
+  }
 
   private struct Matches: Sendable {
     var reports: [PositionReport] = []
@@ -85,13 +90,24 @@ private struct PositionMapView: View {
     .toolbarBackground(.visible, for: .navigationBar)
     .navigationTitle("Position map")
     .navigationBarTitleDisplayMode(.inline)
-    .task(id: request) {
+    .task(id: work.id) { [request = work.id] in
       guard case .results(let query) = source else { return }
-      var matches = append ? positions.value ?? Matches() : Matches()
-      await positions.load {
-        let next = try await library.viewer.positions(query, after: matches.page?.after)
-        matches.add(next)
-        return matches
+      await work.perform(request) { action in
+        let after: String?
+        var matches: Matches
+        switch action {
+        case .first:
+          after = nil
+          matches = Matches()
+        case .more(let cursor):
+          after = cursor
+          matches = positions.value ?? Matches()
+        }
+        await positions.load {
+          let next = try await library.viewer.positions(query, after: after)
+          matches.add(next)
+          return matches
+        }
       }
     }
   }
@@ -117,10 +133,10 @@ private struct PositionMapView: View {
       if incomplete { Text("The viewer is still indexing positions.") }
       if positions.error == nil && !positions.loading {
         if incomplete {
-          action("Refresh positions") { load(append: false) }
+          action("Refresh positions") { load(.first) }
         }
-        if page.after != nil {
-          action("Load more positions") { load(append: true) }
+        if let after = page.after {
+          action("Load more positions") { load(.more(after: after)) }
         } else if reports.isEmpty && !incomplete {
           ContentUnavailableView("No matching positions", systemImage: "mappin.slash")
         }
@@ -133,9 +149,9 @@ private struct PositionMapView: View {
     } else {
       ReadStatus(state: positions) {
         if case .http(_, let problem?) = positions.error, problem.needsFreshPage {
-          load(append: false)
+          load(.first)
         } else {
-          load(append: append)
+          load(lastLoad)
         }
       }
       .buttonStyle(.bordered)
@@ -225,9 +241,9 @@ private struct PositionMapView: View {
     )
   }
 
-  private func load(append: Bool) {
-    self.append = append
-    request = UUID()
+  private func load(_ action: Load) {
+    lastLoad = action
+    work.send(action)
   }
 }
 
