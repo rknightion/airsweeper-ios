@@ -132,21 +132,40 @@ final class ListLifecycleUITests: XCTestCase {
   @MainActor private func visitLists(_ style: String) {
     let app = launch("screens", style: style)
     defer { app.terminate() }
-    for (tab, text) in [
-      ("Search", "Counting matches"), ("Calls", "Counting matches"),
-      ("Day", "Latest recording day"), ("Alerts", "No alerts"),
+    let count = "Counting matches · 1 so far"
+    let latest = "Latest recording day"
+    let noAlerts = "No alerts"
+    // SwiftUI List exposes collection cells. Keep accessibility reads inside the visible tab's
+    // list rows, and only inspect the count label after matching the row's stable identifier.
+    let rows = app.collectionViews.firstMatch.children(matching: .cell)
+    let provisional = rows.staticTexts.matching(
+      NSPredicate(format: "identifier == %@ AND label == %@", "results-count", count)
+    ).firstMatch
+    let emptyInbox = rows.staticTexts
+      .matching(NSPredicate(format: "label BEGINSWITH %@", noAlerts)).firstMatch
+    for (tab, text, content) in [
+      ("Search", count, provisional),
+      ("Calls", count, provisional),
+      ("Day", latest, rows.buttons[latest].firstMatch),
+      ("Alerts", noAlerts, emptyInbox),
     ] {
       if tab != "Search" {
         let button = app.buttons.matching(identifier: tab).firstMatch
         guard button.waitForExistence(timeout: 15) else { return XCTFail("Missing \(tab) tab") }
         button.tap()
       }
-      let appeared = label(text, in: app).waitForExistence(timeout: 15)
+      // Search and Calls share a count label. Wait for the new screen before looking for it.
+      let timeout: TimeInterval = 15
+      let deadline = ProcessInfo.processInfo.systemUptime + timeout
+      let onTab = app.navigationBars[tab].firstMatch.waitForExistence(timeout: timeout)
+      let remaining = max(0, deadline - ProcessInfo.processInfo.systemUptime)
+      let appeared = onTab && content.waitForExistence(timeout: remaining)
       let attachment = XCTAttachment(
         data: app.screenshot().pngRepresentation, uniformTypeIdentifier: UTType.png.identifier)
       attachment.name = "\(style)-lists-\(tab).png"
       attachment.lifetime = .keepAlways
       add(attachment)
+      XCTAssertTrue(onTab, "\(style): Expected the \(tab) screen")
       XCTAssertTrue(appeared, "\(tab): \(text)")
       if style == "light" { XCTAssertNoThrow(try app.performAccessibilityAudit(), tab) }
     }

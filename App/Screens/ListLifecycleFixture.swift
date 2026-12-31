@@ -83,7 +83,12 @@
         }
       case "/api/v1/search/count":
         if scenario == "screens" {
-          if after != nil { try await Task.sleep(for: .seconds(30)) }
+          if after != nil {
+            // Keep the provisional total visible until the screen cancels its count task.
+            let pending = AsyncStream<Void> { _ in }
+            for await _ in pending {}
+            throw CancellationError()
+          }
           reply = #"{"count":1,"state":"working","after":"count-next"}"#
         } else if scenario == "position" {
           reply = #"{"count":23,"state":"exact"}"#
