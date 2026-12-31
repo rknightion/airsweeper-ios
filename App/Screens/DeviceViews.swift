@@ -141,10 +141,18 @@ struct DeviceReportView: View {
           NavigationLink {
             ItemView(id: row.id)
           } label: {
-            Text("\(row.t.formatted())\n\(reading(row))")
-              .font(.body)
+            HStack {
+              Text("\(row.t.formatted())\n\(reading(row))")
+                .font(.body)
+                .multilineTextAlignment(.leading)
+              Spacer(minLength: 8)
+              Image(systemName: "chevron.right").accessibilityHidden(true)
+            }
+            .foregroundStyle(Color.primary)
+            .padding(12)
+            .background(Color(uiColor: .systemBackground), in: RoundedRectangle(cornerRadius: 12))
           }
-          .reportLinkStyle()
+          .buttonStyle(.plain)
         }
       }
     }
