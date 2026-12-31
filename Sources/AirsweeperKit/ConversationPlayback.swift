@@ -20,11 +20,20 @@ extension ConversationWindow {
     } else {
       start = 0
     }
-    let ids = lines.dropFirst(start).compactMap(\.playableID)
+    var ids: [ItemRef] = []
+    var excludedReceptions = Set<ItemRef>()
+    for (index, line) in lines.enumerated() {
+      if index >= start {
+        guard let id = line.playableID else { continue }
+        ids.append(id)
+      }
+      if later > 0 { excludedReceptions.formUnion(line.receptions.lazy.map(\.id)) }
+    }
     guard !ids.isEmpty else { return nil }
     let updates: ConversationPlaybackPlan.Updates?
     if later > 0 {
-      let tail = ConversationTail(window: self, viewer: viewer)
+      let tail = ConversationTail(
+        window: self, viewer: viewer, excludedReceptions: excludedReceptions)
       updates = .init(unfolding: { try await tail.next() })
     } else {
       updates = nil
@@ -36,23 +45,32 @@ extension ConversationWindow {
 private actor ConversationTail {
   private var window: ConversationWindow
   private let viewer: Viewer
+  // Receptions before the start or already queued. A folded line's ID can change
+  // when its primary arrives, so track the members rather than the line ID.
+  private var excludedReceptions: Set<ItemRef>
 
-  init(window: ConversationWindow, viewer: Viewer) {
+  init(window: ConversationWindow, viewer: Viewer, excludedReceptions: Set<ItemRef>) {
     self.window = window
     self.viewer = viewer
+    self.excludedReceptions = excludedReceptions
   }
 
   func next() async throws -> [ItemRef]? {
     while window.later > 0 {
       try Task.checkCancellation()
-      let seen = Set(window.receptions.map(\.id))
       let loaded = try await window.load(.after, using: viewer)
       try Task.checkCancellation()
       window = loaded
-      // A copy split across the page boundary is still part of the already-seen line.
-      let append = loaded.lines.filter { line in
-        line.receptions.allSatisfy { !seen.contains($0.id) }
-      }.compactMap(\.playableID)
+      var append: [ItemRef] = []
+      for line in loaded.lines {
+        let members = line.receptions.lazy.map(\.id)
+        if excludedReceptions.isDisjoint(with: members) {
+          // An unqueued line stays eligible until a playable reception arrives.
+          guard let id = line.playableID else { continue }
+          append.append(id)
+        }
+        excludedReceptions.formUnion(members)
+      }
       if !append.isEmpty { return append }
     }
     return nil
