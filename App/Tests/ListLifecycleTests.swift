@@ -67,6 +67,23 @@ final class ListLifecycleTests: XCTestCase {
     XCTAssertEqual(cursors, [nil, "before", nil, "after"])
   }
 
+  @MainActor func testRefreshKeepsLoadedRowsBeyondTheAnchor() async throws {
+    let state = ListLifecycle()
+    let script = ListScript(pages: [
+      page(["first", "anchor"], after: "before"), page(["visible", "last"]),
+      page(["first", "anchor"], after: "after"), page(["visible", "last"]),
+    ])
+    let viewer = script.viewer
+    await state.load(.refresh(nil), query: Search(), scope: .everything, viewer: viewer)
+    await state.load(.next, query: Search(), scope: .everything, viewer: viewer)
+    let anchor = try XCTUnwrap(state.page?.rows.last { $0.id.key == "anchor" }?.id)
+    await state.load(.refresh(anchor), query: Search(), scope: .everything, viewer: viewer)
+    XCTAssertEqual(state.page?.rows.map(\.id.key), ["first", "anchor", "visible", "last"])
+    XCTAssertNil(state.restore, "Stable rows should keep List's offset rather than force a scroll")
+    let cursors = await script.cursors
+    XCTAssertEqual(cursors, [nil, "before", nil, "after"])
+  }
+
   private func page(_ keys: [String], after: String? = nil) -> String {
     let items = keys.map { key in
       """
