@@ -83,11 +83,15 @@ private struct PositionMapView: View {
           }
         }
         if let page = matches?.page {
-          if page.loading || page.indexing { Text("The viewer is still indexing positions.") }
+          let incomplete = page.loading || page.indexing
+          if incomplete { Text("The viewer is still indexing positions.") }
           if positions.error == nil && !positions.loading {
+            if incomplete {
+              Button("Refresh positions") { load(append: false) }
+            }
             if page.after != nil {
               Button("Load more positions") { load(append: true) }
-            } else if reports.isEmpty {
+            } else if reports.isEmpty && !incomplete {
               ContentUnavailableView("No matching positions", systemImage: "mappin.slash")
             }
           }
