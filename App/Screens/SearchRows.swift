@@ -73,10 +73,12 @@ struct SearchRows: View {
               }
               .onDisappear { positions[row.id] = nil }
           }
-          more(page)
+          if state.updateRequired == nil { more(page) }
         }
         if state.loading {
           ProgressView(state.continuing ? "Looking for more matches" : "Loading")
+        } else if let update = state.updateRequired {
+          Label(update.localizedDescription, systemImage: "exclamationmark.triangle")
         } else if let error = state.error {
           Label(error.localizedDescription, systemImage: "exclamationmark.triangle")
           Button("Try again") {
