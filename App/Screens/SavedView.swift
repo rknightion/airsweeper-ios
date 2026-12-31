@@ -32,9 +32,22 @@ struct SavedView: View {
           }
         }.onDelete { library.remove($0) }
       } else {
-        ContentUnavailableView(
-          "No saved items", systemImage: "bookmark",
-          description: Text("Choose Save on an item. Links stay on this device."))
+        VStack(spacing: 8) {
+          Image(systemName: "bookmark")
+            .font(.largeTitle)
+            .foregroundStyle(.secondary)
+            .accessibilityHidden(true)
+          Text("No saved items")
+            .font(.title2.bold())
+            .accessibilityAddTraits(.isHeader)
+          Text("Choose Save on an item. Links stay on this device.")
+            .font(.body)
+            .foregroundStyle(.primary.opacity(0.7))
+        }
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 24)
       }
     }
     .navigationTitle("Saved")

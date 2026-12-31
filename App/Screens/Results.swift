@@ -3,6 +3,7 @@ import SwiftUI
 
 struct Results: View {
   let calls: Bool
+  @Environment(\.dynamicTypeSize) private var typeSize
   @State private var groups = false
   @State private var text = ""
   @State private var submitted = ""
@@ -11,6 +12,11 @@ struct Results: View {
   @State private var revision = UUID()
 
   private var scope: Scope { calls ? (groups ? .conversations : .calls) : .everything }
+
+  private var searchPrompt: LocalizedStringKey {
+    if typeSize.isAccessibilitySize { return calls ? "Calls" : "Search" }
+    return calls ? "Find a call" : "Words or viewer filters"
+  }
 
   var body: some View {
     NavigationStack {
@@ -30,7 +36,9 @@ struct Results: View {
         }
       }
       .navigationTitle(calls ? "Calls" : "Search")
-      .searchable(text: $text, prompt: calls ? "Find a call" : "Words or viewer filters")
+      .searchable(
+        text: $text, placement: .navigationBarDrawer(displayMode: .always), prompt: searchPrompt
+      )
       .onSubmit(of: .search) { submit() }
       .onChange(of: groups) { submit() }
       .onChange(of: text) {
