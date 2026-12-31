@@ -1,3 +1,4 @@
+import UniformTypeIdentifiers
 import XCTest
 
 final class ConversationTests: XCTestCase {
@@ -22,6 +23,50 @@ final class ConversationTests: XCTestCase {
     XCTAssertTrue(play.waitForExistence(timeout: 5))
     XCTAssertTrue(play.isEnabled, "Play conversation stayed blocked after returning")
     if play.isEnabled { play.tap() }
+  }
+
+  @MainActor func testConversationLight() { captureConversation("light") }
+  @MainActor func testConversationDark() { captureConversation("dark") }
+  @MainActor func testConversationLargestText() { captureConversation("largest") }
+
+  @MainActor private func captureConversation(_ style: String) {
+    let app = openConversation(style)
+    defer { app.terminate() }
+    XCTAssertTrue(row("2 receptions folded", in: app).waitForExistence(timeout: 10))
+    XCTAssertTrue(row("Voice label: Voice A", in: app).exists)
+    XCTAssertTrue(row("Length: 3 s", in: app).exists)
+    XCTAssertTrue(row("Automatic transcript", in: app).exists)
+    capture(app, "conversation-\(style)")
+    if style == "light" { XCTAssertNoThrow(try app.performAccessibilityAudit()) }
+
+    let play = app.buttons.matching(identifier: "Play from here")
+    let transcripts = app.buttons.matching(identifier: "Transcripts")
+    for _ in 0..<6 where !transcripts.allElementsBoundByIndex.contains(where: \.isHittable) {
+      app.swipeUp(velocity: .slow)
+    }
+    let visible = transcripts.allElementsBoundByIndex.filter(\.isHittable)
+    XCTAssertFalse(play.allElementsBoundByIndex.isEmpty)
+    guard let link = visible.first else {
+      XCTFail("No accessible Transcripts link")
+      return
+    }
+    capture(app, "conversation-actions-\(style)")
+    link.tap()
+    XCTAssertTrue(app.navigationBars["Transcripts"].waitForExistence(timeout: 10))
+    XCTAssertTrue(app.staticTexts["Alternative automatic transcript"].waitForExistence(timeout: 10))
+    capture(app, "conversation-transcripts-\(style)")
+    if style == "light" { XCTAssertNoThrow(try app.performAccessibilityAudit()) }
+    let other = app.staticTexts["Other model"]
+    for _ in 0..<6 where !other.isHittable { app.swipeUp(velocity: .slow) }
+    XCTAssertTrue(other.isHittable, "The detail shows other models' transcripts")
+  }
+
+  @MainActor private func capture(_ app: XCUIApplication, _ name: String) {
+    let screenshot = XCTAttachment(
+      data: app.screenshot().pngRepresentation, uniformTypeIdentifier: UTType.png.identifier)
+    screenshot.name = "\(name).png"
+    screenshot.lifetime = .keepAlways
+    add(screenshot)
   }
 
   @MainActor private func openConversation(_ style: String, stalled: Bool = false)
