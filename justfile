@@ -34,7 +34,13 @@ test:
 
 # Run the checks that need only Swift and just
 [group('check')]
-check: fmt-check lint test
+check: fmt-check lint test distribution-dry-run
+
+# Validate the TestFlight plan with invented settings, without Xcode or signing
+[group('check')]
+distribution-dry-run:
+    swift format lint --strict Distribution/DryRun.swift
+    swift -swift-version 6 Distribution/DryRun.swift </dev/null
 
 # Test against a disposable viewer from a source checkout with Docker, uv and FFmpeg
 [group('check')]
