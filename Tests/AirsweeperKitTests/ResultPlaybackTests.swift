@@ -35,8 +35,9 @@ private func orderedViewer(_ reads: PageReads, badMarker: Bool = false, loop: Bo
     let args = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems)
     let filter = try #require(args.first { $0.name == "filter" }?.value)
     let decoded: Filter = try Viewer.decode(Data(filter.utf8))
-    #expect(url.path == "/api/v1/search")
-    #expect(decoded.kinds == [.call] && decoded.types == ["sample"])
+    #expect(
+      url.path == "/api/v1/search" && args.contains(URLQueryItem(name: "sort", value: "longest")))
+    #expect(decoded.has == [.transcript] && decoded.kinds == [.call] && decoded.types == ["sample"])
     let cursor = args.first { $0.name == "after" }?.value ?? "first"
     await reads.append(cursor)
     let rows: [String]
@@ -68,7 +69,8 @@ private func orderedViewer(_ reads: PageReads, badMarker: Bool = false, loop: Bo
   @MainActor @Test func currentSnapshotThenDemandPagedInOrder() async throws {
     let reads = PageReads()
     let viewer = try orderedViewer(reads)
-    var query = Search()
+    var query = Search(sort: .longest)
+    query.filter.requireSpeech()
     query.filter.types = ["sample"]
     let snapshot = try await ResultsList(query, scope: .calls).next(using: viewer)
     let playback = ResultPlayback(snapshot, using: viewer, excluding: [call("d"), call("7")])
@@ -86,7 +88,8 @@ private func orderedViewer(_ reads: PageReads, badMarker: Bool = false, loop: Bo
   @MainActor @Test func cancelledDemandDoesNotReadMorePages() async throws {
     let reads = PageReads()
     let viewer = try orderedViewer(reads)
-    var query = Search()
+    var query = Search(sort: .longest)
+    query.filter.requireSpeech()
     query.filter.types = ["sample"]
     let snapshot = try await ResultsList(query, scope: .calls).next(using: viewer)
     let feed = ResultPlayback(snapshot, using: viewer).updates
@@ -101,7 +104,8 @@ private func orderedViewer(_ reads: PageReads, badMarker: Bool = false, loop: Bo
   func invalidContinuationDoesNotRestartTheList(loop: Bool) async throws {
     let reads = PageReads()
     let viewer = try orderedViewer(reads, badMarker: !loop, loop: loop)
-    var query = Search()
+    var query = Search(sort: .longest)
+    query.filter.requireSpeech()
     query.filter.types = ["sample"]
     let snapshot = try await ResultsList(query, scope: .calls).next(using: viewer)
     let feed = ResultPlayback(snapshot, using: viewer, excluding: [call("d")]).updates
@@ -115,6 +119,7 @@ private func orderedViewer(_ reads: PageReads, badMarker: Bool = false, loop: Bo
       let url = try #require(request.url)
       let params = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems)
       #expect(url.path == "/api/v1/calls/conversations")
+      #expect(params.contains(URLQueryItem(name: "sort", value: "most_calls")))
       let later = params.contains(URLQueryItem(name: "after", value: "next"))
       let members = (later ? [call("b"), call("d")] : [call("b"), call("a")]).map {
         #"{"key":"\#($0.key)","recording":"\#($0.recording)"}"#
@@ -132,7 +137,8 @@ private func orderedViewer(_ reads: PageReads, badMarker: Bool = false, loop: Bo
         HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
       return (Data(reply.utf8), response)
     }
-    let list = try await ResultsList(Search(), scope: .conversations).next(using: viewer)
+    let list = try await ResultsList(Search(sort: .mostCalls), scope: .conversations).next(
+      using: viewer)
     let feed = ResultPlayback(list, using: viewer).updates
     #expect(try await Playback.nextBatch(from: feed) == [call("b"), call("a")])
     #expect(try await Playback.nextBatch(from: feed) == [call("d")])

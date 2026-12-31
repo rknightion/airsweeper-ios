@@ -22,6 +22,8 @@ from airsweeper.viewer.refresh import day
 from tests.viewer import data
 from tests.viewer.data import servers
 
+from cleaning_fixture import viewer_with_cleaner
+
 
 async def index(dsn: str) -> None:
     database = Database(dsn, dsn)
@@ -47,6 +49,10 @@ def run(folder: Path, dsn: str) -> None:
             for group in migrate.SCHEMAS:
                 migrate.apply(pg, group)
             migrate._let_read(pg, servers.READER)
+            if os.environ.get("AIRSWEEPER_ORDER_CONTRACT") == "1":
+                import order_fixture
+
+                order_fixture.seed(pg)
         audio = folder / "audio"
         audio.mkdir()
         # A generated tone with a real MP3 header exercises the same file route as the player.
@@ -78,7 +84,7 @@ def run(folder: Path, dsn: str) -> None:
     with servers.connect(dsn) as pg:
         data.fill(pg, folder, late=True)
     asyncio.run(index(dsn))
-    with servers.viewer(folder, reader, roots, edit=dsn) as address:
+    with viewer_with_cleaner(folder, reader, roots, edit=dsn) as address:
         if not ipaddress.ip_address(urlsplit(address).hostname).is_loopback:
             raise ValueError("The test viewer must be local")
         # Complete the TCP handshake but never reply, so URLSession has to time out.
