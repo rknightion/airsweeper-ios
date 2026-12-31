@@ -5,6 +5,36 @@ import XCTest
 @testable import AirsweeperKit
 
 final class ProtectedPlaybackTests: XCTestCase {
+  @MainActor func testSourceKeepsMediaPrivateAndAcceptsLocalFilesOnly() async throws {
+    let list = Playback(PlayerFixture.queue.items, copy: .cleaned)
+    let first = try await list.next(from: 0, using: PlayerFixture.viewer)
+    let track = try XCTUnwrap(first)
+    let token = UUID().uuidString
+    let viewer = Viewer(server: ViewerFixture.server, token: token) { request in
+      let url = try XCTUnwrap(request.url)
+      let authorised = request.value(forHTTPHeaderField: "Authorization") == "Bearer " + token
+      XCTAssertTrue(authorised)
+      XCTAssertTrue(url.query?.contains("copy=cleaned") == true)
+      let headers = ["Content-Type": "audio/mpeg", "Content-Length": "3", "ETag": "sample"]
+      let response = try XCTUnwrap(
+        HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: headers))
+      return (Data("mp3".utf8), response)
+    }
+    let protected = try await PlaybackSource(track, viewer: viewer)
+    let asset = try XCTUnwrap(protected.item.asset as? AVURLAsset)
+    XCTAssertEqual(asset.url.scheme, "airsweeper-audio")
+    XCTAssertEqual(asset.url.host, "local")
+    XCTAssertNil(asset.url.query)
+    withExtendedLifetime(protected) { XCTAssertNotNil(asset.resourceLoader.delegate) }
+    let localURL = try PlayerFixture.audio()
+    let local = try await PlaybackSource(track, viewer: viewer, localURL: localURL)
+    XCTAssertEqual((local.item.asset as? AVURLAsset)?.url, localURL)
+    do {
+      _ = try await PlaybackSource(track, viewer: viewer, localURL: track.url)
+      XCTFail("Rejected non-file overrides must not reach AVFoundation")
+    } catch ViewerError.invalidRequest {}
+  }
+
   @MainActor func testQueueCancelsProtectedDownloadWhenReplaced() async throws {
     let token = UUID().uuidString
     let download = Download()
