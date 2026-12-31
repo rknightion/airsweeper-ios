@@ -1,9 +1,33 @@
+import AVFoundation
 import XCTest
 
 @testable import Airsweeper
 @testable import AirsweeperKit
 
 final class CallPlayerTests: XCTestCase {
+  @MainActor func testStreamFailureConsumesOnlyOnePreparedCall() async throws {
+    let player = CallPlayer()
+    defer { player.stop() }
+    player.start(PlayerFixture.queue, using: PlayerFixture.viewer)
+    for _ in 0..<250 where player.queuedItems.count < 2 {
+      try await Task.sleep(for: .milliseconds(20))
+    }
+    XCTAssertEqual(player.queuedItems.count, 2)
+    let first = try XCTUnwrap(player.queuedItems.first)
+    let second = try XCTUnwrap(player.queuedItems.last)
+    player.toggle()
+    XCTAssertTrue(player.paused)
+    for _ in 0..<2 {
+      NotificationCenter.default.post(
+        name: AVPlayerItem.failedToPlayToEndTimeNotification, object: first)
+    }
+    for _ in 0..<250 where player.index == 0 { try await Task.sleep(for: .milliseconds(20)) }
+    XCTAssertTrue(player.queuedItems.first === second)
+    XCTAssertEqual(player.current, PlayerFixture.queue.items[1])
+    XCTAssertTrue(player.paused)
+    XCTAssertNil(player.error)
+  }
+
   @MainActor func testStateFailureContinuesQueue() async throws {
     let first = ItemRef(
       key: String(repeating: "a", count: 32), recording: String(repeating: "b", count: 32))
