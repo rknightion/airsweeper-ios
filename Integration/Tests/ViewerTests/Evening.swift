@@ -37,19 +37,27 @@ private func client() throws -> Viewer {
   #expect(count.count == 330)
   let arrivals = try await viewer.arrivals(query, since: first.marker)
   #expect(arrivals.count == 0)
-  let messages = try await viewer.messages(Search("kettle", filter: filter))
+  let messageQuery = Search("kett* -boat", filter: filter)
+  let messages = try await viewer.messages(messageQuery)
   let preview = try #require(messages.items.first)
   #expect(messages.filter.messageGroup == .messages)
   let effective = Search(filter: messages.filter)
   let matching = try await viewer.count(effective, marker: messages.marker)
   var remaining = messages.after
-  var total = messages.items.count
+  var original = messages.items.map(\.id)
   while let token = remaining {
-    let page = try await viewer.messages(Search("kettle", filter: filter), after: token)
-    total += page.items.count
+    let page = try await viewer.messages(messageQuery, after: token)
+    original += page.items.map(\.id)
     remaining = page.after
   }
-  #expect(matching.count == total && matching.state == "exact")
+  #expect(matching.count == original.count && matching.state == "exact")
+  var replay = try await viewer.search(effective)
+  var replayed = replay.items.map(\.id)
+  while let token = replay.after {
+    replay = try await viewer.search(effective, after: token)
+    replayed += replay.items.map(\.id)
+  }
+  #expect(replayed == original)
   #expect(preview.text?.contains("kettle") == true)
   let detail = try await viewer.item(preview.id)
   #expect(detail.id == preview.id)
@@ -68,6 +76,10 @@ private func client() throws -> Viewer {
   #expect(hit.kind == .call)
   let detail = try await viewer.item(hit.id)
   #expect(detail.kind == .call && detail.id == hit.id && !detail.encrypted)
+  let guideID = try #require(detail.guideID)
+  #expect(guideID != "type:" + detail.type)
+  let guide = try await viewer.entry(guideID)
+  #expect(guide.type == "dmr" && guide.name == detail.type && !guide.description.isEmpty)
   let groups = try await viewer.conversations(query)
   let card = try #require(groups.items.first)
   let conversation = try await viewer.conversation(card.id)
