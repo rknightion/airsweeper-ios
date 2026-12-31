@@ -60,14 +60,7 @@ struct ListeningHitLabel: View {
   @Environment(Library.self) private var library
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 4) {
-      HitLabel(hit: hit)
-      if hit.kind == .call && library.listening.heard.contains(hit.id) {
-        Label("Heard", systemImage: "ear.badge.checkmark")
-          .font(.caption).foregroundStyle(.secondary)
-      }
-    }
-    .accessibilityElement(children: .combine)
+    HitLabel(hit: hit, heard: hit.kind == .call && library.listening.heard.contains(hit.id))
   }
 }
 

@@ -7,6 +7,7 @@ func lengthLabel(_ seconds: Double) -> String {
 
 struct HitLabel: View {
   let hit: Hit
+  var heard = false
   @Environment(\.colorScheme) private var colorScheme
 
   var body: some View {
@@ -30,6 +31,11 @@ struct HitLabel: View {
         } else if let text = hit.text {
           Text(text).lineLimit(3)
         }
+      }
+      if heard {
+        Label("Heard", systemImage: "ear.badge.checkmark")
+          .font(.caption)
+          .foregroundStyle(colorScheme == .light ? Color.primary.opacity(0.7) : Color.secondary)
       }
       if !hit.tags.isEmpty { Text(hit.tags.joined(separator: ", ")).font(.subheadline) }
     }

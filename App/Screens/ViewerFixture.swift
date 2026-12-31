@@ -24,6 +24,7 @@
       if let reply = await ConversationFixture.response(for: url) {
         return (Data(reply.utf8), response)
       }
+      if let reply = try await ListLifecycleFixture.shared.reply(to: url) { return reply }
       let reply: String
       switch url.path {
       case "/readyz": reply = #"{"status":"ready"}"#

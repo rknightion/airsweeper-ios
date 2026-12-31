@@ -1,7 +1,7 @@
-import AirsweeperKit
 import XCTest
 
 @testable import Airsweeper
+@testable import AirsweeperKit
 
 final class ListeningHistoryTests: XCTestCase {
   @MainActor func testMarksSurviveReopeningAndClearOnlyThisViewer() throws {
@@ -32,6 +32,36 @@ final class ListeningHistoryTests: XCTestCase {
     reopened.clear()
     XCTAssertTrue(ListeningHistory(server: one, in: sandbox).heard.isEmpty)
     XCTAssertEqual(ListeningHistory(server: two, in: sandbox).heard, [otherRecording])
+  }
+
+  @MainActor func testConversationHandoffMarksInitialAndContinuedPlayback() async throws {
+    let viewer = PlayerFixture.viewer
+    let history = ListeningHistory(server: viewer.server, persistent: false)
+    let first = PlayerFixture.queue.items[0]
+    let later = PlayerFixture.queue.items[1]
+    let feed = AsyncThrowingStream<[ItemRef], Error>.makeStream()
+    let plan = ConversationPlaybackPlan(initial: Playback([first]), updates: feed.stream)
+    let player = CallPlayer()
+    defer {
+      feed.continuation.finish()
+      player.stop()
+    }
+    player.start(plan, using: viewer, history: history)
+    for _ in 0..<250 where !history.heard.contains(first) {
+      try await Task.sleep(for: .milliseconds(20))
+    }
+    XCTAssertEqual(history.heard, [first])
+    feed.continuation.yield([later])
+    for _ in 0..<250 where player.queuedItems.count < 2 {
+      try await Task.sleep(for: .milliseconds(20))
+    }
+    XCTAssertEqual(player.queue, [first, later])
+    XCTAssertFalse(history.heard.contains(later), "Buffering is not playback")
+    player.advance()
+    for _ in 0..<250 where !history.heard.contains(later) {
+      try await Task.sleep(for: .milliseconds(20))
+    }
+    XCTAssertEqual(history.heard, [first, later])
   }
 
   @MainActor func testChannelSkipsAreNotSharedBetweenViewersOrSaved() throws {

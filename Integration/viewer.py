@@ -19,10 +19,9 @@ from airsweeper import listen_conversations
 from airsweeper.viewer import migrate, refresh
 from airsweeper.viewer.db import Database
 from airsweeper.viewer.refresh import day
+from cleaning_fixture import viewer_with_cleaner
 from tests.viewer import data
 from tests.viewer.data import servers
-
-from cleaning_fixture import viewer_with_cleaner
 
 
 async def index(dsn: str) -> None:

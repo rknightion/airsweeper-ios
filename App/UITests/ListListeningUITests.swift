@@ -53,6 +53,10 @@ final class ListListeningUITests: XCTestCase {
     XCTAssertTrue(unheard.isHittable)
     unheard.tap()
     XCTAssertTrue(marked.waitForNonExistence(timeout: 5))
+    let loaded = app.staticTexts.matching(
+      NSPredicate(format: "label CONTAINS %@", "unheard calls loaded")
+    ).firstMatch
+    XCTAssertTrue(loaded.waitForExistence(timeout: 5))
     let clear = app.buttons["Clear heard marks"]
     reveal(clear, in: app)
     clear.tap()
