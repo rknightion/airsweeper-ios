@@ -24,6 +24,11 @@ final class PlayerUITests: XCTestCase {
     open.tap()
     let second = app.buttons["Second part"]
     XCTAssertTrue(second.waitForExistence(timeout: 10))
+    XCTAssertTrue(open.waitForNonExistence(timeout: 5), "Mini player remains accessible")
+    XCTAssertEqual(app.buttons.matching(identifier: "Next call").count, 1)
+    XCTAssertEqual(app.buttons.matching(identifier: "Stop").count, 1)
+    XCTAssertTrue(app.buttons["Stop"].isHittable)
+    XCTAssertTrue(app.buttons["Done"].isHittable)
     let position = app.sliders.firstMatch
     XCTAssertTrue(position.wait(for: \.isEnabled, toEqual: true, timeout: 10))
     XCTAssertTrue(app.buttons["Forward 10 seconds"].isHittable)
