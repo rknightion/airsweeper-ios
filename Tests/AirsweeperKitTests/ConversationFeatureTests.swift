@@ -89,6 +89,65 @@ struct ConversationFeatureTests {
     #expect(await requests.sides == ["around", "after", "after"])
   }
 
+  @Test func retainsLateCopiesOfPreviouslySilentLines() async throws {
+    let skipped = reference("1")
+    let selected = reference("2")
+    let silent = reference("3")
+    let queuedCopy = reference("4")
+    let skippedCopy = reference("5")
+    let recovered = reference("6")
+    let later = reference("7")
+    let queuedPrimary = reference("8")
+    let recoveredAgain = reference("9")
+    let last = reference("a")
+    let viewer = Viewer(server: try Server(origin)) { request in
+      let url = try #require(request.url)
+      let side = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
+        .first { $0.name == "side" }?.value
+      let payload: String
+      switch side {
+      case "around":
+        #expect(url.path.contains(selected.key))
+        payload = page(
+          anchor: selected, later: 6,
+          calls: [
+            call(skipped, at: "00", audio: "not_stored"), call(selected, at: "04"),
+            call(silent, at: "08", audio: "not_stored"),
+            call(queuedCopy, at: "12", copyOf: queuedPrimary.key),
+          ])
+      case "after" where url.path.contains(queuedCopy.key):
+        payload = page(
+          anchor: queuedCopy, later: 3,
+          calls: [
+            call(skippedCopy, at: "13", copyOf: skipped.key),
+            call(recovered, at: "14", copyOf: silent.key),
+            call(later, at: "16"),
+          ])
+      case "after" where url.path.contains(later.key):
+        payload = page(
+          anchor: later,
+          calls: [
+            call(queuedPrimary, at: "17"), call(recoveredAgain, at: "18", copyOf: silent.key),
+            call(last, at: "20"),
+          ])
+      default:
+        Issue.record("Unexpected conversation page request")
+        throw ViewerError.invalidRequest
+      }
+      return try reply(request, payload)
+    }
+    let window = try await ConversationWindow(selected).load(.around, using: viewer)
+    let plan = try #require(window.playback(from: selected, using: viewer))
+    #expect(plan.initial.items == [selected, queuedCopy])
+    let updates = try #require(plan.updates)
+    var iterator = updates.makeAsyncIterator()
+    let firstBatch = try await iterator.next()
+    #expect(firstBatch == [recovered, later], "A late playable copy must be queued")
+    let secondBatch = try await iterator.next()
+    #expect(secondBatch == [last], "Previously queued lines must not be repeated")
+    #expect(try await iterator.next() == nil)
+  }
+
   @Test func preservesDistinctOriginalsAndOlderReplies() async throws {
     let first = reference("1")
     let separate = reference("1", recordingDigit: "b")
@@ -154,11 +213,11 @@ struct ConversationFeatureTests {
 
   private func call(
     _ id: ItemRef, at second: String, duration: String = "null", copyOf: String? = nil,
-    encrypted: Bool = false, extras: String = "", alternative: Bool = true
+    encrypted: Bool = false, audio: String = "stored", extras: String = "", alternative: Bool = true
   ) -> String {
     let original = copyOf.map { "\"\($0)\"" } ?? "null"
     let other = alternative ? #", "alternative":{"text":"Another example"}"# : ""
     return
-      #"{"key":"\#(id.key)","recording":"\#(id.recording)","title":"Example call","status":"ok","audio":"stored","t":"2025-01-02T12:00:\#(second)Z","seconds":\#(duration),"freq_hz":1000000,"encrypted":\#(encrypted),"copy_of":\#(original),\#(extras)"transcript":{"state":"done","text":"Example"\#(other)}}"#
+      #"{"key":"\#(id.key)","recording":"\#(id.recording)","title":"Example call","status":"ok","audio":"\#(audio)","t":"2025-01-02T12:00:\#(second)Z","seconds":\#(duration),"freq_hz":1000000,"encrypted":\#(encrypted),"copy_of":\#(original),\#(extras)"transcript":{"state":"done","text":"Example"\#(other)}}"#
   }
 }
