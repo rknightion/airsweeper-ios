@@ -13,6 +13,12 @@ struct OrderedResults: View {
   @AppStorage private var order: String
   @AppStorage private var speech: Bool
   @AppStorage private var includeShort: Bool
+  @State private var savedDraft: SavedSearchDraft?
+
+  private struct SavedSearchDraft: Identifiable {
+    let id = UUID()
+    let query: Search
+  }
 
   init(
     query: Search, scope: Scope, groups: Binding<Bool>?, applied: String,
@@ -39,14 +45,20 @@ struct OrderedResults: View {
   }
 
   var body: some View {
+    let appliedQuery = ordered
+    let saveSearch: (() -> Void)? =
+      scope == .conversations
+      ? nil : { savedDraft = SavedSearchDraft(query: appliedQuery) }
     SearchRows(
-      query: ordered, scope: scope, groups: groups, applied: applied, clear: clear,
+      query: appliedQuery, scope: scope, groups: groups, applied: applied, clear: clear,
       controls: OrderControls(
-        scope: scope, order: $order, speech: $speech, includeShort: $includeShort),
+        scope: scope, order: $order, speech: $speech, includeShort: $includeShort,
+        saveSearch: saveSearch),
       chips: chips, removeChip: removeChip, useSuggestedDates: useSuggestedDates
     )
     .id([order, String(speech), String(includeShort)])
     .navigationBarTitleDisplayMode(.inline)
+    .sheet(item: $savedDraft) { SaveSearchSheet(query: $0.query) }
   }
 }
 
@@ -55,43 +67,18 @@ struct OrderControls: View {
   @Binding var order: String
   @Binding var speech: Bool
   @Binding var includeShort: Bool
+  let saveSearch: (() -> Void)?
   @Environment(\.dynamicTypeSize) private var size
 
   var body: some View {
-    let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout()) : AnyLayout(HStackLayout())
-    layout {
-      Menu {
-        Picker("Order", selection: $order) {
-          Text("Viewer order").tag("")
-          ForEach(
-            ResultOrder.choices(in: scope == .conversations ? .conversations : .search),
-            id: \.self
-          ) { choice in
-            Text(choice.title).tag(choice.rawValue)
-          }
+    Group {
+      if size.isAccessibilitySize {
+        VStack { buttons }
+      } else {
+        ViewThatFits(in: .horizontal) {
+          HStack { buttons }.fixedSize(horizontal: true, vertical: false)
+          VStack { buttons }
         }
-        if scope != .everything {
-          Toggle("Include short and silent calls", isOn: $includeShort)
-        }
-      } label: {
-        HStack(spacing: 6) {
-          Image(systemName: "arrow.up.arrow.down")
-          Text(ResultOrder(rawValue: order)?.title ?? "Viewer order")
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(2)
-        }
-      }
-      .accessibilityIdentifier("result-order")
-      if scope != .everything {
-        Toggle(isOn: $speech) {
-          if speech {
-            Label("With speech", systemImage: "checkmark")
-          } else {
-            Text("With speech")
-          }
-        }
-        .toggleStyle(.button)
-        .accessibilityIdentifier("result-speech")
       }
     }
     .buttonStyle(.bordered)
@@ -99,5 +86,42 @@ struct OrderControls: View {
     .font(.subheadline)
     .frame(maxWidth: .infinity)
     .listRowInsets(EdgeInsets(top: 4, leading: 4, bottom: 4, trailing: 4))
+  }
+
+  @ViewBuilder private var buttons: some View {
+    Menu {
+      Picker("Order", selection: $order) {
+        Text("Viewer order").tag("")
+        ForEach(
+          ResultOrder.choices(in: scope == .conversations ? .conversations : .search),
+          id: \.self
+        ) { choice in
+          Text(choice.title).tag(choice.rawValue)
+        }
+      }
+      if scope != .everything {
+        Toggle("Include short and silent calls", isOn: $includeShort)
+      }
+    } label: {
+      HStack(spacing: 6) {
+        Image(systemName: "arrow.up.arrow.down")
+        Text(ResultOrder(rawValue: order)?.title ?? "Viewer order")
+          .fixedSize(horizontal: false, vertical: true)
+          .padding(2)
+      }
+    }
+    .accessibilityIdentifier("result-order")
+    if scope != .everything {
+      Toggle(isOn: $speech) {
+        if speech {
+          Label("With speech", systemImage: "checkmark")
+        } else {
+          Text("With speech")
+        }
+      }
+      .toggleStyle(.button)
+      .accessibilityIdentifier("result-speech")
+    }
+    if let saveSearch { SavedSearchAction(action: saveSearch) }
   }
 }
