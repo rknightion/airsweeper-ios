@@ -16,6 +16,8 @@
     private var continuations = 0
     private var arrivals = 0
     private var awayBaseline: Int?
+    private var inboxReads = 0
+    private var leftInbox = false
 
     func events(_ receive: @Sendable (ViewerEvent) async -> Void) async throws {
       guard Self.scenario == "visibility" else { throw ViewerError.http(404, nil) }
@@ -92,6 +94,20 @@
         arrivals += 1
         status = scenario == "retry" && arrivals == 1 ? 503 : 200
         reply = #"{"count":1,"state":"exact"}"#
+      case "/api/v1/day" where scenario == "alerts-revisit":
+        leftInbox = true
+        return nil  // Keep the normal Day response.
+      case "/api/v1/alerts/count" where scenario == "alerts-revisit":
+        reply = leftInbox ? #"{"unread":1}"# : #"{"unread":0}"#
+      case "/api/v1/alerts" where scenario == "alerts-revisit":
+        inboxReads += 1
+        // A duplicate first read consumes the tab-return reply and fails the UI test.
+        switch inboxReads {
+        case 1: return nil  // Keep the normal empty inbox.
+        case 2 where leftInbox: reply = alert("New rule after tab return")
+        case 3 where leftInbox: reply = alert("New rule after foreground")
+        default: reply = alert("Unexpected inbox read")
+        }
       case "/api/v1/day" where scenario == "visibility":
         let state: String
         if let awayBaseline {
@@ -112,6 +128,15 @@
           url: url, statusCode: status, httpVersion: nil, headerFields: nil)
       else { return nil }
       return (Data(reply.utf8), response)
+    }
+
+    private func alert(_ name: String) -> String {
+      """
+      {"alerts":[{"id":"11111111-1111-4111-8111-111111111111","name":"\(name)","when":"match",
+       "listed":true,"enabled":true,"filter":{},"unread":{
+       "marker":"22222222-2222-4222-8222-222222222222","count":1,"items":[]}}],
+       "loading":false,"writable":false}
+      """
     }
 
     private static let recording = String(repeating: "1", count: 32)

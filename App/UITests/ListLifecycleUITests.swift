@@ -85,6 +85,30 @@ final class ListLifecycleUITests: XCTestCase {
       "Pull to refresh should succeed without an offscreen arrivals check")
   }
 
+  @MainActor func testAlertsRefreshOnReturnAndForeground() {
+    let app = launch("alerts-revisit")
+    defer { app.terminate() }
+    let alerts = app.buttons["Alerts"].firstMatch
+    guard alerts.waitForExistence(timeout: 15) else { return XCTFail("Missing Alerts tab") }
+    alerts.tap()
+    guard label("No alerts", in: app).waitForExistence(timeout: 10) else {
+      return XCTFail("The first Alerts visit should show the empty inbox")
+    }
+    app.buttons["Day"].firstMatch.tap()
+    guard label("Latest recording day", in: app).waitForExistence(timeout: 10) else {
+      return XCTFail("Missing Day content")
+    }
+    alerts.tap()
+    guard label("New rule after tab return", in: app).waitForExistence(timeout: 10) else {
+      return XCTFail("Alerts should refresh when returning to the tab")
+    }
+    XCUIDevice.shared.press(.home)
+    app.activate()
+    XCTAssertTrue(
+      label("New rule after foreground", in: app).waitForExistence(timeout: 10),
+      "Alerts should refresh when the app returns to the foreground")
+  }
+
   @MainActor func testLightLists() { visitLists("light") }
   @MainActor func testDarkLists() { visitLists("dark") }
   @MainActor func testLargestTextLists() { visitLists("largest") }
