@@ -10,7 +10,8 @@ concurrency:
 jobs:
   simulator:
     runs-on: xcode-27
-    timeout-minutes: 30
+    # Keep the complete accessibility and screenshot suite on a single simulator.
+    timeout-minutes: 90
     permissions: {contents: read}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -42,7 +43,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: m7kni/airsweeper
-          ref: e2f0a830d6800dc89e778c18d344042b3160d50f
+          ref: 9794128706868d2d62c4dc725d2e640bf8dd989f
           path: viewer
           persist-credentials: false
       - uses: rknightion/.github/.github/actions/setup-just@1a6fe37f1b24cacad3349a65e7731cae6e196542 # v1.72.0
@@ -61,12 +62,15 @@ jobs:
           cat > "$RUNNER_TEMP/toolchain/swift" <<'SH'
           #!/usr/bin/env bash
           exec docker run --rm --network host -v "$PWD:/work" -w /work \
+            -e AIRSWEEPER_ORDER_CONTRACT \
             -e AIRSWEEPER_TEST_VIEWER -e AIRSWEEPER_SILENT "$SWIFT_IMAGE" swift "$@"
           SH
           chmod +x "$RUNNER_TEMP/toolchain/swift"
           echo "$RUNNER_TEMP/toolchain" >> "$GITHUB_PATH"
           echo "SWIFT_IMAGE=$SWIFT_IMAGE" >> "$GITHUB_ENV"
       - run: just test-viewer viewer
+        env:
+          AIRSWEEPER_ORDER_CONTRACT: '1'
 
   app:
     name: package and iPhone app
