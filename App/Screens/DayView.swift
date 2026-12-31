@@ -3,6 +3,7 @@ import SwiftUI
 
 struct DayView: View {
   @Environment(Library.self) private var library
+  @Environment(\.colorScheme) private var colorScheme
   @State private var state = ReadState<Day>()
   @State private var date: String?
   @State private var words = ""
@@ -29,6 +30,7 @@ struct DayView: View {
             }
           }
           Button("Latest recording day") { select(nil) }
+            .tint(colorScheme == .light ? Color(red: 0, green: 0.32, blue: 0.75) : nil)
         }
         if let page = day.page {
           if day.loading { Text("The viewer is still updating this day.") }

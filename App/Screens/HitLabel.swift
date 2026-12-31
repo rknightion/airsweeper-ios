@@ -3,13 +3,14 @@ import SwiftUI
 
 struct HitLabel: View {
   let hit: Hit
+  @Environment(\.colorScheme) private var colorScheme
 
   var body: some View {
     VStack(alignment: .leading, spacing: 5) {
       Text(hit.title).font(.headline)
       Text(hit.t.formatted(date: .abbreviated, time: .standard))
       Text("\(hit.kind.rawValue.capitalized) · \(frequencyLabel(hit.freqHz))")
-        .foregroundStyle(.secondary)
+        .foregroundStyle(colorScheme == .light ? Color.primary.opacity(0.7) : Color.secondary)
       if hit.encrypted {
         Label("Encrypted", systemImage: "lock")
       } else {
