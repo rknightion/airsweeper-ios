@@ -37,15 +37,7 @@ struct LibraryView: View {
           }
       }.withMiniPlayer().tabItem { Label("Saved", systemImage: "bookmark") }
     }
-    .task(id: phase) {
-      guard phase == .active else { return }
-      while !Task.isCancelled {
-        if let count = try? await library.viewer.unreadAlerts(), !Task.isCancelled {
-          unread = count
-        }
-        do { try await Task.sleep(for: .seconds(60)) } catch { return }
-      }
-    }
+    .modifier(UnreadFeed(viewer: library.viewer, phase: phase, unread: $unread))
     .environment(library)
     #if DEBUG
       .task {

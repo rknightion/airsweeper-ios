@@ -24,6 +24,7 @@
           url: url, statusCode: 200, httpVersion: nil, headerFields: nil)
       else { throw ViewerError.invalidRequest }
       if let reply = try guideResponse(for: url) { return reply }
+      if let reply = try await ListLifecycleFixture.shared.reply(to: url) { return reply }
       let reply: String
       switch url.path {
       case "/readyz": reply = #"{"status":"ready"}"#

@@ -4,12 +4,17 @@ import SwiftUI
 struct AlertsView: View {
   @Binding var unread: Int
   @Environment(Library.self) private var library
+  @Environment(\.scenePhase) private var phase
   @State private var state = ReadState<Alerts>()
-  @State private var request = UUID()
+  @State private var work = ScreenRequest(())
+  @State private var visible = false
+
+  private var active: Bool { visible && phase == .active }
 
   var body: some View {
+    let request = active ? work.id : nil
     List {
-      ReadStatus(state: state) { request = UUID() }
+      ReadStatus(state: state) { work.send(()) }
       if let inbox = state.value {
         if inbox.loading { Text("The viewer is still updating alerts.") }
         if inbox.alerts.isEmpty {
@@ -28,11 +33,22 @@ struct AlertsView: View {
       }
     }
     .navigationTitle("Alerts")
-    .toolbar { Button("Refresh", systemImage: "arrow.clockwise") { request = UUID() } }
+    .toolbar { Button("Refresh", systemImage: "arrow.clockwise") { work.send(()) } }
+    .onAppear { visible = true }
+    .onDisappear {
+      visible = false
+      work.releasePull()
+    }
+    .onChange(of: phase) { if phase != .active { work.releasePull() } }
+    .refreshable { @MainActor in if active { await work.refresh(()) } }
     .task(id: request) {
-      await state.load { try await library.viewer.alerts() }
-      if let inbox = state.value, state.error == nil, !Task.isCancelled {
-        unread = inbox.alerts.filter { $0.enabled && $0.unread != nil }.count
+      // Rejoin the inbox to the live badge after being hidden or inactive. The same task
+      // handles first load and explicit refreshes, so activation doesn't queue a second read.
+      await work.perform(request, replayCompleted: true) { _ in
+        await state.load { try await library.viewer.alerts() }
+        if let inbox = state.value, state.error == nil, !Task.isCancelled {
+          unread = inbox.alerts.filter { $0.enabled && $0.unread != nil }.count
+        }
       }
     }
   }
