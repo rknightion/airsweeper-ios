@@ -21,7 +21,7 @@ struct DayView: View {
       if let day = state.value {
         Section {
           DatePicker(
-            "London date",
+            "Viewer date",
             selection: Binding(
               get: { day.pickerDate }, set: { select(Day.dateLabel($0)) }
             ), displayedComponents: .date
@@ -91,7 +91,7 @@ struct DayView: View {
         }
       }
     }
-    .navigationTitle("Daily summary")
+    .navigationTitle("Day")
     .toolbar { Button("Refresh", systemImage: "arrow.clockwise") { work.send(()) } }
     .onAppear { visible = true }
     .onDisappear {
