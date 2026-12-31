@@ -65,6 +65,8 @@ struct SettingsView: View {
     .disabled(checking)
     .navigationTitle("Server")
     .navigationBarTitleDisplayMode(.inline)
+    // Keep the connection help clear of the translucent tab bar while editing a server.
+    .toolbar(.hidden, for: .tabBar)
     .onAppear { choose(address) }
     .onChange(of: token) { message = nil }
     .onChange(of: removeToken) {

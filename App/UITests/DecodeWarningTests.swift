@@ -15,7 +15,14 @@ final class DecodeWarningTests: XCTestCase {
     defer { app.terminate() }
     let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Test reading"))
       .firstMatch
-    guard app.buttons["Saved"].waitForExistence(timeout: 30), app.revealResult(row) else {
+    guard app.buttons["Saved"].waitForExistence(timeout: 30) else {
+      capture(app, "\(style)-Unconfirmed-failure")
+      return XCTFail("Missing the library tabs")
+    }
+    // At the largest size, scroll past the headers before querying the lazy list’s only hit.
+    // An offscreen label query can stall snapshot evaluation before revealResult can swipe.
+    if style == "largest" { app.swipeUp(velocity: .slow) }
+    guard app.revealResult(row) else {
       capture(app, "\(style)-Unconfirmed-failure")
       return XCTFail("Missing the decode fixture search result")
     }
