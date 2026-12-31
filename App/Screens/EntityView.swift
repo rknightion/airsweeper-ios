@@ -33,6 +33,7 @@ struct EntityLink: View {
 
   private var label: some View {
     Text(subtitle.map { "\(title)\n\($0)" } ?? title)
+      .font(.body)
       .foregroundStyle(.primary)
   }
 }
@@ -45,24 +46,23 @@ struct EntityView: View {
   @State private var request = UUID()
 
   var body: some View {
-    List {
+    ReportPage {
       ReadStatus(state: state) { request = UUID() }
       if let report = state.value {
         ReportTitle(title: report.identity.display)
         totals(report)
         contacts(report)
-        Section {
+        ReportCard(title: "Activity by hour (UTC)") {
           if let hours = report.hoursUTC {
             EntityHours(hours: hours)
           } else {
             Text("Hourly activity is not available.")
           }
-        } header: {
-          ReportHeading(title: "Activity by hour (UTC)")
         }
         NavigationLink("Name suggestions") {
           NameSuggestionsView(subject: id) { request = UUID() }
         }
+        .reportLinkStyle()
       }
     }
     .navigationTitle(state.value?.identity.value ?? title)
@@ -78,7 +78,7 @@ struct EntityView: View {
   }
 
   private func totals(_ report: IdentityActivity) -> some View {
-    Section {
+    ReportCard(title: "Totals") {
       if report.state != "exact" {
         Text("Totals may be out of date. Refresh for the latest activity.")
       } else if report.loading {
@@ -92,27 +92,26 @@ struct EntityView: View {
         NavigationLink("All calls") {
           SearchRows(query: query, scope: .calls).navigationTitle("All calls").reportChrome()
         }
+        .reportLinkStyle()
         .accessibilityIdentifier("entity-all-calls")
       }
       if let first = report.first { ReportFact(label: "First heard", value: first.formatted()) }
       if let last = report.last { ReportFact(label: "Last heard", value: last.formatted()) }
-    } header: {
-      ReportHeading(title: "Totals")
     }
   }
 
   private func contacts(_ report: IdentityActivity) -> some View {
-    Section {
+    ReportCard(title: "Contacts") {
       if report.met.isEmpty { Text("No contacts to show.") }
       if let count = report.metCount, count > report.met.count {
         Text("Showing \(report.met.count) of \(count) contacts.")
       }
       ForEach(report.met, id: \.id) { contact in
         EntityLink(
-          id: contact.id, title: contact.display, subtitle: "\(contact.events) shared items")
+          id: contact.id, title: contact.display, subtitle: "\(contact.events) shared items"
+        )
+        .reportLinkStyle()
       }
-    } header: {
-      ReportHeading(title: "Contacts")
     }
   }
 }

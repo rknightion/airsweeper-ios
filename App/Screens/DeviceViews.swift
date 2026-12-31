@@ -92,7 +92,7 @@ struct DeviceReportView: View {
   @State private var request = UUID()
 
   var body: some View {
-    List {
+    ReportPage {
       ReadStatus(state: state) { request = UUID() }
       if let reports = state.value {
         ReportTitle(title: reports.first?.device.device.display ?? title)
@@ -111,39 +111,35 @@ struct DeviceReportView: View {
   }
 
   @ViewBuilder private func sections(_ report: DeviceReport) -> some View {
-    Section {
+    ReportCard(title: report.tab.title) {
       ReportFact(label: "Receptions", value: report.device.receptions.formatted())
       ReportFact(label: "Readings", value: report.device.readings.formatted())
       ReportFact(label: "Last heard", value: report.device.lastHeard.t.formatted())
       if let last = report.device.lastMeasured {
         ReportFact(label: "Last measured", value: last.t.formatted())
       }
-    } header: {
-      ReportHeading(title: report.tab.title)
     }
     if report.series.isEmpty { Text("No measured values to plot.") }
     ForEach(report.series.indices, id: \.self) { index in
       let series = report.series[index]
       let name = series.name.replacingOccurrences(of: "_", with: " ")
-      Section {
+      ReportCard(title: series.unit.map { "\(name) (\($0))" } ?? "\(name) (unit unknown)") {
         DeviceSeriesChart(series: series, recent: report.recent)
-      } header: {
-        ReportHeading(title: series.unit.map { "\(name) (\($0))" } ?? "\(name) (unit unknown)")
       }
     }
     if report.moreSeries { Text("The viewer returned only the first 12 reading series.") }
     if !report.recent.isEmpty {
-      Section {
+      ReportCard(title: "Recent receptions") {
         ForEach(report.recent.indices, id: \.self) { index in
           let row = report.recent[index]
           NavigationLink {
             ItemView(id: row.id)
           } label: {
             Text("\(row.t.formatted())\n\(reading(row))")
+              .font(.body)
           }
+          .reportLinkStyle()
         }
-      } header: {
-        ReportHeading(title: "Recent receptions")
       }
     }
   }

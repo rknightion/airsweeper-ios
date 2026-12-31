@@ -1,5 +1,40 @@
 import SwiftUI
 
+/// Detail responses are bounded. Keep their cards mounted when the text size changes
+/// instead of recycling rows that move off screen as they grow.
+struct ReportPage<Content: View>: View {
+  @ViewBuilder let content: Content
+
+  var body: some View {
+    ScrollView {
+      VStack(alignment: .leading, spacing: 16) {
+        content
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .padding(16)
+    }
+    .font(.body)
+    .background(Color(uiColor: .systemGroupedBackground))
+  }
+}
+
+struct ReportCard<Content: View>: View {
+  let title: String
+  @ViewBuilder let content: Content
+
+  var body: some View {
+    GroupBox {
+      VStack(alignment: .leading, spacing: 12) {
+        content
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .padding(.top, 4)
+    } label: {
+      ReportHeading(title: title)
+    }
+  }
+}
+
 struct ReportTitle: View {
   let title: String
 
@@ -11,7 +46,7 @@ struct ReportTitle: View {
   }
 }
 
-/// Put headings in the content order and let them wrap even in a narrow list.
+/// Put headings in the content order and let them wrap at larger text sizes.
 struct ReportHeading: View {
   let title: String
 
@@ -31,6 +66,7 @@ struct ReportFact: View {
 
   var body: some View {
     Text("\(label): \(value)")
+      .font(.body)
       .accessibilityLabel(label)
       .accessibilityValue(value)
   }
@@ -57,4 +93,7 @@ private struct ReportChrome: ViewModifier {
 
 extension View {
   func reportChrome() -> some View { modifier(ReportChrome()) }
+
+  /// Outside a List, native button styling gives report links a visible affordance.
+  func reportLinkStyle() -> some View { buttonStyle(.bordered).controlSize(.large) }
 }

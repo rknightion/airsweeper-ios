@@ -63,6 +63,7 @@ struct DeviceSeriesChart: View {
         .accessibilityLabel("\(series.name) reading ranges chart")
       }
       Text("Ranges show the lowest and highest readings in each interval, not continuous coverage.")
+        .font(.body)
       DisclosureGroup("Reading ranges") {
         ForEach(buckets.indices, id: \.self) { index in
           let bucket = buckets[index]
@@ -107,6 +108,7 @@ struct DeviceSeriesChart: View {
         .accessibilityLabel("\(series.name) readings chart")
       }
       Text("Lines stop at gaps in recordings or readings.")
+        .font(.body)
       DisclosureGroup("Reading values") {
         ForEach(segments.indices, id: \.self) { index in
           if index > 0 { ReportHeading(title: "Gap in readings") }
@@ -143,7 +145,7 @@ struct DeviceSeriesChart: View {
   }
 }
 
-/// Give the chart's two scales a native list row with the full width for wrapping.
+/// Keep the scale in one wrapping text element outside the plot.
 private struct ReportPlot<Plot: View>: View {
   let start: String
   let end: String
@@ -153,6 +155,7 @@ private struct ReportPlot<Plot: View>: View {
 
   var body: some View {
     Text("\(scale)\nFrom \(start) to \(end)")
+      .font(.body)
     plot.frame(height: min(height, 230))
       .padding(.horizontal, 5)
   }
