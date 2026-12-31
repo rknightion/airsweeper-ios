@@ -18,11 +18,17 @@ import Testing
       #expect(request.timeoutInterval == 12)
       return try reply(request, #"{"status":"ready"}"#)
     }
-    #expect(request.timeoutInterval > 12)
+    #expect(request.timeoutInterval == 45)
     return try reply(
       request, "mp3",
       headers: ["Content-Type": "audio/mpeg", "Content-Length": "3", "ETag": "sample"])
   }
+  let stream = try viewer.eventRequest()
+  let authorised = stream.value(forHTTPHeaderField: "Authorization") == "Bearer " + credential
+  #expect(authorised)
+  #expect(stream.timeoutInterval == 40)
+  #expect(stream.value(forHTTPHeaderField: "Accept") == "text/event-stream")
+  #expect(stream.url?.absoluteString == origin + "/api/v1/events")
   try await viewer.checkConnection()
   let result = try await viewer.audio(location)
   #expect(result.size == 3)
@@ -46,6 +52,7 @@ import Testing
     throw URLError(.badURL)
   }
   await #expect(throws: ViewerError.invalidToken) { try await malformed.checkConnection() }
+  await #expect(throws: ViewerError.invalidToken) { try await malformed.events { _ in } }
 }
 
 @Test func legacyViewerNeedsNoCredential() async throws {
@@ -53,5 +60,7 @@ import Testing
     #expect(request.value(forHTTPHeaderField: "Authorization") == nil)
     return try reply(request, #"{"status":"ready"}"#)
   }
+  let stream = try viewer.eventRequest()
+  #expect(stream.value(forHTTPHeaderField: "Authorization") == nil)
   try await viewer.checkConnection()
 }

@@ -9,13 +9,14 @@ import Observation
 @MainActor @Observable final class CallPlayer {
   @MainActor private final class Slot {
     let track: Playback.Track
-    let item: AVPlayerItem
+    let source: PlaybackSource
+    var item: AVPlayerItem { source.item }
     var observation: NSKeyValueObservation?
     var failure: NSObjectProtocol?
 
-    init(_ track: Playback.Track, url: URL) {
+    init(_ track: Playback.Track, source: PlaybackSource) {
       self.track = track
-      item = AVPlayerItem(url: url)
+      self.source = source
       item.audioTimePitchAlgorithm = .timeDomain
     }
 
@@ -132,28 +133,52 @@ import Observation
     prepare(position, backwards: backwards)
   }
 
+  private static func nextSlot(
+    in playlist: Playback, from position: Int, backwards: Bool, viewer: Viewer
+  ) async throws -> Slot? {
+    var index = position
+    while let track = try await playlist.track(
+      from: index, using: viewer, backwards: backwards, fallback: true)
+    {
+      try viewer.checkActive()
+      #if DEBUG
+        let localURL =
+          ViewerFixture.selected != nil && !viewer.requiresToken
+          ? try PlayerFixture.audio() : nil
+      #else
+        let localURL: URL? = nil
+      #endif
+      do {
+        let source = try await PlaybackSource(track, viewer: viewer, localURL: localURL)
+        return Slot(track, source: source)
+      } catch let failure as ViewerError where !failure.endsPlayback {
+        // The copy can disappear between its state check and the authenticated download.
+        index = track.index + (backwards ? -1 : 1)
+      }
+    }
+    return nil
+  }
+
   private func prepare(_ position: Int, backwards: Bool = false) {
     guard let viewer, let playlist else { return }
     preparation = Task { [weak self] in
       do {
-        let track = try await playlist.track(
-          from: position, using: viewer, backwards: backwards, fallback: true)
-        try Task.checkCancellation()
+        let slot = try await Self.nextSlot(
+          in: playlist, from: position, backwards: backwards, viewer: viewer)
+        try viewer.checkActive()
         guard let self else { return }
         self.preparation = nil
-        guard let track else {
+        guard let slot else {
           self.noTrack(in: playlist, backwards: backwards)
           return
         }
-        var url = track.url
-        #if DEBUG
-          if ViewerFixture.selected != nil { url = try PlayerFixture.audio() }
-        #endif
-        self.enqueue(Slot(track, url: url))
+        self.enqueue(slot)
       } catch {
         guard let self, !Task.isCancelled else { return }
         self.preparation = nil
-        if let failure = error as? ViewerError, !failure.endsPlayback {
+        if error is CancellationError {
+          self.stop()
+        } else if let failure = error as? ViewerError, !failure.endsPlayback {
           self.noTrack(in: playlist, backwards: backwards)
         } else {
           self.finishQueue(failed: true)
