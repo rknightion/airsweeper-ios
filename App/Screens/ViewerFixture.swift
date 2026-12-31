@@ -29,6 +29,9 @@
         return (Data(reply.utf8), response)
       }
       if let reply = try await DownloadFixture.day.reply(for: url) { return (reply, response) }
+      if let reply = try MessagesDataFixture.reply(for: url) {
+        return (Data(reply.utf8), response)
+      }
       let reply: String
       switch url.path {
       case "/readyz": reply = #"{"status":"ready"}"#
