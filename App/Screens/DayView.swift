@@ -73,6 +73,7 @@ struct DayView: View {
                 VStack(alignment: .leading) {
                   Text(group.t.formatted(date: .omitted, time: .standard))
                   Text("\(group.calls) calls · \(group.speakers) speakers")
+                  DayConversationDuration(group: group)
                   Text(frequencyLabel(group.hz)).foregroundStyle(.secondary)
                   if group.longest { Text("Longest conversation") }
                   if group.most { Text("Most speakers") }
@@ -91,7 +92,7 @@ struct DayView: View {
         }
       }
     }
-    .navigationTitle("Day")
+    .navigationTitle(state.value?.page == nil ? "Day" : "Daily summary")
     .toolbar { Button("Refresh", systemImage: "arrow.clockwise") { work.send(()) } }
     .onAppear { visible = true }
     .onDisappear {
