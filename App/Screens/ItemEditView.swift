@@ -192,7 +192,10 @@ struct EditSheetClose: View {
   var body: some View {
     Section {
       Button(action: action) {
-        Label("Close", systemImage: "xmark").font(.body)
+        Text("Close")
+          .font(.body)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .padding(.vertical, 4)
       }
       .disabled(disabled)
     }
