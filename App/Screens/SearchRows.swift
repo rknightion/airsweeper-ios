@@ -9,107 +9,205 @@ struct SearchRows: View {
   var clear: (() -> Void)? = nil
   var showsPositionMap = false
   @Environment(Library.self) private var library
-  @State private var state = ReadState<ResultsList>()
-  @State private var request = UUID()
-  @State private var completed: UUID?
-  @State private var more = false
-  @State private var arrivals: AirsweeperKit.Count?
+  @Environment(ViewerNotices.self) private var notices: ViewerNotices?
+  @Environment(\.scenePhase) private var phase
+  @State private var state = ListLifecycle()
+  @State private var work = ScreenRequest<ListLifecycle.Action>(.refresh(nil))
+  @State private var visible = false
+  @State private var positions: [ItemRef: CGRect] = [:]
+  @State private var viewport = CGRect.zero
+  @State private var alignment = UnitPoint.center
+
+  private var active: Bool { visible && phase == .active }
+
+  private func refreshInPlace() -> ListLifecycle.Action {
+    // List also lays out rows underneath the navigation and tab bars. Use a row in the
+    // middle of the visible area and restore it at its old relative height, not at the top.
+    let reference =
+      positions
+      .filter { $0.value.midY > viewport.minY && $0.value.midY < viewport.maxY }
+      .min { abs($0.value.midY - viewport.midY) < abs($1.value.midY - viewport.midY) }
+    alignment = .center
+    if let reference, viewport.height > reference.value.height {
+      let share =
+        (reference.value.minY - viewport.minY) / (viewport.height - reference.value.height)
+      alignment = UnitPoint(x: 0.5, y: min(max(share, 0), 1))
+    }
+    return .refresh(reference?.key)
+  }
 
   var body: some View {
-    List {
-      if showsPositionMap {
-        // The navigation bar hides toolbar actions while search is active.
-        FilteredPositionMapLink(query: query)
-      }
-      if let groups {
-        Picker("Show", selection: groups) {
-          Text("Calls").tag(false)
-          Text("Conversations").tag(true)
-        }.pickerStyle(.menu)
-      }
-      if let clear {
-        Section {
-          Text(applied)
-          Button("Clear filters", systemImage: "xmark.circle", action: clear)
+    let request = active ? work.id : nil
+    let snapshot = active ? state.snapshot : nil
+    let arrivalTask = ArrivalTask(
+      snapshot: snapshot, revision: notices?.revision ?? 0, connected: notices?.connected == true)
+    ScrollViewReader { proxy in
+      List {
+        if showsPositionMap {
+          // The navigation bar hides toolbar actions while search is active.
+          FilteredPositionMapLink(query: query)
         }
-      }
-      if let page = state.value {
-        if let arrivals, arrivals.count > 0 {
-          Button("Show new matches (\(arrivals.count)\(arrivals.state == "exact" ? "" : "+"))") {
-            fetch(false)
+        if let groups {
+          Picker("Show", selection: groups) {
+            Text("Calls").tag(false)
+            Text("Conversations").tag(true)
+          }.pickerStyle(.menu)
+        }
+        if let clear {
+          Section {
+            Text(applied)
+            Button("Clear filters", systemImage: "xmark.circle", action: clear)
           }
         }
-        if page.indexing { Text("The viewer is still indexing. Refresh for the latest results.") }
-        ForEach(page.notes.indices, id: \.self) { index in Text(page.notes[index]) }
-        ForEach(page.rows) { row in
-          switch row {
-          case .item(let hit):
-            NavigationLink {
-              ItemView(id: hit.id)
-            } label: {
-              HitLabel(hit: hit)
-            }
-            .swipeActions(edge: .leading, allowsFullSwipe: false) {
-              if hit.kind == .call && hit.sound == true && !hit.encrypted { PlayButton(id: hit.id) }
-            }
-          case .group(let group):
-            NavigationLink {
-              ConversationView(id: group.id, query: page.query)
-            } label: {
-              GroupLabel(group: group)
+        if let page = state.page {
+          if let arrivals = state.arrivals, arrivals.count > 0 {
+            Button("Show new matches (\(arrivals.count)\(arrivals.state == "exact" ? "" : "+"))") {
+              work.send(.refresh(nil, keepPosition: false))
             }
           }
+          total(page).foregroundStyle(.primary)
+          if page.indexing { Text("The viewer is still indexing. Refresh for the latest results.") }
+          ForEach(page.notes.indices, id: \.self) { index in Text(page.notes[index]) }
+          ForEach(page.rows) { row in
+            result(row, query: page.query)
+              .id(row.id)
+              .onGeometryChange(for: CGRect.self) { geometry in
+                geometry.frame(in: .global)
+              } action: {
+                positions[row.id] = $0
+              }
+              .onDisappear { positions[row.id] = nil }
+          }
+          more(page)
         }
-        if page.after != nil && state.error == nil && !state.loading {
-          if let edge = page.searchedBackTo {
-            Text("Searched back to \(edge.formatted())").foregroundStyle(.secondary)
+        if state.loading {
+          ProgressView(state.continuing ? "Looking for more matches" : "Loading")
+        } else if let error = state.error {
+          Label(error.localizedDescription, systemImage: "exclamationmark.triangle")
+          Button("Try again") {
+            work.send(state.needsRestart ? refreshInPlace() : state.action)
           }
-          Button("Load more") { fetch(true) }
-        } else if page.rows.isEmpty && page.after == nil && !page.indexing {
-          ContentUnavailableView(
-            page.empty == "no_capture" ? "No recording covers this search" : "No matches",
-            systemImage: "magnifyingglass", description: Text("Try fewer filters or another date."))
         }
       }
-      ReadStatus(state: state) {
-        if case .http(_, let problem?) = state.error, problem.needsFreshPage {
-          fetch(false)
-        } else {
-          fetch(more)
+      .overlay {
+        Color.clear
+          .onGeometryChange(for: CGRect.self) { geometry in
+            let frame = geometry.frame(in: .global)
+            let insets = geometry.safeAreaInsets
+            return CGRect(
+              x: frame.minX, y: frame.minY + insets.top, width: frame.width,
+              height: max(0, frame.height - insets.top - insets.bottom))
+          } action: {
+            viewport = $0
+          }
+          .allowsHitTesting(false)
+          .accessibilityHidden(true)
+      }
+      .onChange(of: state.restore) { _, restored in
+        if let restored { proxy.scrollTo(restored.row, anchor: alignment) }
+      }
+    }
+    .onAppear { visible = true }
+    .onDisappear {
+      visible = false
+      work.releasePull()
+    }
+    .onChange(of: phase) { if phase != .active { work.releasePull() } }
+    .refreshable { @MainActor in
+      if active { await work.refresh(refreshInPlace()) }
+    }
+    .toolbar {
+      if state.continuing {
+        Button("Stop", systemImage: "stop.circle") {
+          state.stop()
+          work.stop()
         }
+      } else {
+        Button("Refresh", systemImage: "arrow.clockwise") { work.send(refreshInPlace()) }
       }
     }
     .task(id: request) {
-      guard completed != request else { return }
-      let start = ResultsList(query, scope: scope)
-      let previous = more ? state.value ?? start : start
-      await state.load { try await previous.next(using: library.viewer) }
-      guard !Task.isCancelled else { return }
-      completed = request
-      if !more && state.error == nil { arrivals = nil }
+      await work.perform(request) { action in
+        await state.load(action, query: query, scope: scope, viewer: library.viewer)
+      }
     }
-    .toolbar {
-      Button("Refresh", systemImage: "arrow.clockwise") { fetch(false) }
+    .task(id: snapshot) {
+      if let snapshot {
+        await state.countMatches(snapshot, query: query, scope: scope, viewer: library.viewer)
+      }
     }
-    .task(id: state.value?.marker) {
-      guard let marker = state.value?.marker else { return }
-      do {
-        while !Task.isCancelled {
-          try await Task.sleep(for: .seconds(45))
-          let result = try await library.viewer.arrivals(
-            query, in: scope == .conversations ? .conversations : .search, since: marker)
-          try Task.checkCancellation()
-          arrivals = result
-        }
-      } catch {
-        // A failed arrivals check leaves the list available for manual refresh.
-        return
+    .task(id: arrivalTask) {
+      if let snapshot = arrivalTask.snapshot {
+        await state.watchArrivals(
+          snapshot, query: query, scope: scope, viewer: library.viewer,
+          streamConnected: arrivalTask.connected)
       }
     }
   }
 
-  private func fetch(_ append: Bool) {
-    more = append
-    request = UUID()
+  @ViewBuilder private func result(_ row: ResultsList.Row, query: Search) -> some View {
+    switch row {
+    case .item(let hit):
+      NavigationLink {
+        ItemView(id: hit.id)
+      } label: {
+        HitLabel(hit: hit)
+      }
+      .swipeActions(edge: .leading, allowsFullSwipe: false) {
+        if hit.kind == .call && hit.sound == true && !hit.encrypted { PlayButton(id: hit.id) }
+      }
+    case .group(let group):
+      NavigationLink {
+        ConversationView(id: group.id, query: query)
+      } label: {
+        GroupLabel(group: group)
+      }
+    }
   }
+
+  private func total(_ page: ResultsList) -> Text {
+    let shown = page.rows.count
+    // Keep a single list row when the text changes from a provisional total to an exact one.
+    switch state.count?.state {
+    case "exact":
+      return Text("\(state.count?.count ?? shown) matches")
+    case "at least":
+      return Text("At least \(max(state.count?.count ?? 0, shown)) matches")
+    case "working" where state.counting:
+      return Text("Counting matches · \(max(state.count?.count ?? 0, shown)) so far")
+    case "working":
+      return Text("At least \(max(state.count?.count ?? 0, shown)) matches · count incomplete")
+    case "stale":
+      return Text("\(state.count?.count ?? shown) matches · count out of date")
+    default:
+      if state.counting { return Text("Counting matches · \(shown) loaded") }
+      if page.after == nil && !page.indexing { return Text("\(shown) matches") }
+      return Text("\(shown) matches loaded")
+    }
+  }
+
+  @ViewBuilder private func more(_ page: ResultsList) -> some View {
+    if let cursor = page.after, state.error == nil {
+      if let edge = page.searchedBackTo {
+        Text("Searched back to \(edge.formatted())").foregroundStyle(.secondary)
+      }
+      if !state.loading {
+        let automatic = active && !work.pending && !state.stopped ? cursor : nil
+        Button("Load more") { work.send(.next) }
+          .task(id: automatic) {
+            if automatic != nil && !Task.isCancelled && !work.pending { work.send(.next) }
+          }
+      }
+    } else if page.rows.isEmpty && page.after == nil && !page.indexing {
+      ContentUnavailableView(
+        page.empty == "no_capture" ? "No recording covers this search" : "No matches",
+        systemImage: "magnifyingglass", description: Text("Try fewer filters or another date."))
+    }
+  }
+}
+
+private struct ArrivalTask: Equatable {
+  let snapshot: ListLifecycle.Snapshot?
+  let revision: Int
+  let connected: Bool
 }
