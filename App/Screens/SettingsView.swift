@@ -150,7 +150,7 @@ struct SettingsView: View {
     VStack(alignment: .leading, spacing: 12) {
       Text("Connection help").font(.headline).accessibilityAddTraits(.isHeader)
       Text(
-        "Use the browser address including https:// and the port. HTTP sends data and tokens in plain text. Only use it on a trusted network. If blocked, use HTTPS."
+        "Enter the viewer’s root address: https:// or http://, the host and any port. Leave out page paths and login details. Prefer HTTPS. HTTP sends data and tokens in plain text. Only use it on a trusted network."
       )
       Text(
         "If you refused local access, open Settings → Privacy & Security → Local Network and allow Airsweeper. Check Wi-Fi and the viewer address too."
