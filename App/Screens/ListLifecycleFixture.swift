@@ -83,7 +83,9 @@
         }
       case "/api/v1/search/count":
         if scenario == "screens" {
-          if after != nil { try await Task.sleep(for: .seconds(30)) }
+          // Keep the provisional count on screen during slow simulator audits. The
+          // visibility-bound request cancels this wait when the reader leaves the tab.
+          if after != nil { try await Task.sleep(for: .seconds(300)) }
           reply = #"{"count":1,"state":"working","after":"count-next"}"#
         } else if scenario == "position" {
           reply = #"{"count":23,"state":"exact"}"#
