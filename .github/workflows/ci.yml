@@ -8,8 +8,7 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
-  app:
-    name: package and iPhone app
+  simulator:
     runs-on: xcode-27
     timeout-minutes: 30
     permissions: {contents: read}
@@ -23,3 +22,58 @@ jobs:
         run: just check
       - name: Build the app for the simulator
         run: just build-app
+      - name: Test the app, audit each tab and capture screenshots
+        run: just test-app
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: tabs-${{ github.sha }}
+          path: .build/screenshots
+          if-no-files-found: error
+          retention-days: 30
+
+  viewer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions: {contents: read}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: m7kni/airsweeper
+          ref: e2f0a830d6800dc89e778c18d344042b3160d50f
+          path: viewer
+          persist-credentials: false
+      - uses: rknightion/.github/.github/actions/setup-just@1a6fe37f1b24cacad3349a65e7731cae6e196542 # v1.72.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with: {version: '0.14.0', enable-cache: false, github-token: '', download-from-astral-mirror: false}
+      - name: Prepare FFmpeg and Swift 6.4 for the loopback contract tests
+        env:
+          SWIFT_IMAGE: docker.io/library/swift:6.4@sha256:a7ccecd008cf59629610e994ab04f889d551b8ccc5a377284119f504fd56bbec
+        run: |
+          if ! command -v ffmpeg; then
+            sudo apt-get update
+            sudo apt-get install --yes --no-install-recommends ffmpeg
+          fi
+          docker pull "$SWIFT_IMAGE"
+          mkdir "$RUNNER_TEMP/toolchain"
+          cat > "$RUNNER_TEMP/toolchain/swift" <<'SH'
+          #!/usr/bin/env bash
+          exec docker run --rm --network host -v "$PWD:/work" -w /work \
+            -e AIRSWEEPER_TEST_VIEWER -e AIRSWEEPER_SILENT "$SWIFT_IMAGE" swift "$@"
+          SH
+          chmod +x "$RUNNER_TEMP/toolchain/swift"
+          echo "$RUNNER_TEMP/toolchain" >> "$GITHUB_PATH"
+          echo "SWIFT_IMAGE=$SWIFT_IMAGE" >> "$GITHUB_ENV"
+      - run: just test-viewer viewer
+
+  app:
+    name: package and iPhone app
+    needs: [simulator, viewer]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Require both test jobs to pass
+        run: test '${{ needs.simulator.result }}' = success && test '${{ needs.viewer.result }}' = success

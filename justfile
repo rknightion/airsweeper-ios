@@ -25,7 +25,7 @@ fmt-check:
 [group('check')]
 lint:
     swift build -Xswiftc -warnings-as-errors
-    swiftc -frontend -parse App/*.swift
+    find App -name '*.swift' -print0 | xargs -0 swiftc -frontend -parse
 
 # Run the package tests with invented replies
 [group('check')]
@@ -45,3 +45,21 @@ test-viewer source:
 [group('check')]
 build-app:
     xcodebuild build -project App/Airsweeper.xcodeproj -scheme Airsweeper -configuration Debug -destination "generic/platform=iOS Simulator" -derivedDataPath .build/app CODE_SIGNING_ALLOWED=NO
+
+# Cross-compile and run both test bundles on an available iPhone simulator
+[group('check')]
+test-app:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    device=$(xcrun simctl list devices available -j | python3 -c '
+    import json, sys
+    devices = json.load(sys.stdin)["devices"]
+    print(next(d["udid"] for runtime in sorted(devices, reverse=True) if ".iOS-" in runtime
+               for d in devices[runtime] if d["name"].startswith("iPhone")))')
+    result=$(mktemp -d)/Tabs.xcresult
+    xcodebuild test -project App/Airsweeper.xcodeproj -scheme Airsweeper -configuration Debug \
+      -destination "platform=iOS Simulator,id=$device" -derivedDataPath .build/app \
+      -parallel-testing-enabled NO -resultBundlePath "$result" CODE_SIGNING_ALLOWED=NO || status=$?
+    xcrun xcresulttool export attachments --path "$result" --output-path .build/screenshots
+    if [[ ${status:-0} != 0 ]]; then exit "$status"; fi
+    test "$(find .build/screenshots -iname '*.png' | wc -l)" -ge 15

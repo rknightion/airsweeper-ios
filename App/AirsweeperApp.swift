@@ -10,15 +10,32 @@ struct AirsweeperApp: App {
   var body: some Scene {
     WindowGroup {
       Group {
-        if let server = try? Server(address) {
-          LibraryView(server: server, address: $address)
-            .id(server)
-        } else {
-          NavigationStack { SettingsView(address: $address) }
-        }
+        #if DEBUG
+          if let fixture = ViewerFixture.selected {
+            LibraryView(
+              server: ViewerFixture.server,
+              address: .constant(ViewerFixture.server.url.absoluteString)
+            )
+            .preferredColorScheme(fixture == .dark ? .dark : .light)
+            .dynamicTypeSize(fixture == .largest ? .accessibility5 : .large)
+          } else {
+            home
+          }
+        #else
+          home
+        #endif
       }
       .environment(player)
       .onChange(of: address) { player.stop() }
+    }
+  }
+
+  @ViewBuilder private var home: some View {
+    if let server = try? Server(address) {
+      LibraryView(server: server, address: $address)
+        .id(server)
+    } else {
+      NavigationStack { SettingsView(address: $address) }
     }
   }
 }
@@ -58,7 +75,7 @@ private struct SettingsView: View {
       message = nil
       do {
         let server = try Server(draft)
-        try await Viewer(server: server).checkConnection()
+        try await Library.viewer(for: server).checkConnection()
         try Task.checkCancellation()
         address = server.url.absoluteString
         message = "Connected"
@@ -166,12 +183,30 @@ private struct LibraryView: View {
   let viewer: Viewer
   private let key: String
   private(set) var saved: [Bookmark] {
-    didSet { UserDefaults.standard.set(try? JSONEncoder().encode(saved), forKey: key) }
+    didSet {
+      #if DEBUG
+        if ViewerFixture.selected != nil { return }
+      #endif
+      UserDefaults.standard.set(try? JSONEncoder().encode(saved), forKey: key)
+    }
+  }
+
+  static func viewer(for server: Server) -> Viewer {
+    #if DEBUG
+      if ViewerFixture.selected != nil { return ViewerFixture.viewer }
+    #endif
+    return Viewer(server: server)
   }
 
   init(server: Server) {
-    viewer = Viewer(server: server)
+    viewer = Self.viewer(for: server)
     key = "saved." + server.url.absoluteString
+    #if DEBUG
+      if ViewerFixture.selected != nil {
+        saved = []
+        return
+      }
+    #endif
     let data = UserDefaults.standard.data(forKey: key) ?? Data()
     saved = (try? JSONDecoder().decode([Bookmark].self, from: data)) ?? []
   }
