@@ -22,6 +22,7 @@
           url: url, statusCode: 200, httpVersion: nil, headerFields: nil)
       else { throw ViewerError.invalidRequest }
       if let fixture = FilterFixture.response(to: url) { return fixture }
+      if let fixture = try await ListLifecycleFixture.shared.reply(to: url) { return fixture }
       let reply: String
       switch url.path {
       case "/readyz": reply = #"{"status":"ready"}"#
