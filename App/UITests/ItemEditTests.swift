@@ -45,7 +45,7 @@ final class ItemEditTests: XCTestCase {
       return
     }
     XCTAssertTrue(app.buttons["Remove viewer star"].waitForExistence(timeout: 10))
-    guard tap("Recent changes", in: app) else { return }
+    guard tap("Recent changes", in: app, waitForReadiness: false) else { return }
     let rows = app.buttons.matching(identifier: "viewer-change-row")
     XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 10))
     XCTAssertEqual(rows.count, 2, "The history should contain one star and the original note")
@@ -65,11 +65,14 @@ final class ItemEditTests: XCTestCase {
     for action in ["Star on viewer", "Edit note", "Add tag", "Remove manual tag: Example tag"] {
       XCTAssertFalse(app.buttons[action].exists, action)
     }
-    guard find(app.buttons["Recent changes"], in: app) else { return }
+    guard
+      find(
+        app.buttons["Recent changes"], in: app, named: "Recent changes", waitForReadiness: false)
+    else { return }
     XCTAssertFalse(app.buttons["Correct transcript"].exists)
     XCTAssertFalse(app.buttons["viewer-name-radio-0"].exists)
     XCTAssertFalse(app.buttons["viewer-name-talkgroup-1"].exists)
-    guard tap("Recent changes", in: app),
+    guard tap("Recent changes", in: app, waitForReadiness: false),
       find(app.buttons.matching(identifier: "viewer-change-row").firstMatch, in: app)
     else { return }
     app.buttons.matching(identifier: "viewer-change-row").firstMatch.tap()
@@ -98,7 +101,9 @@ final class ItemEditTests: XCTestCase {
       guard tap("Close", in: app) else { return }
       XCTAssertTrue(app.navigationBars["Notes and tags"].waitForExistence(timeout: 10))
     }
-    guard tap("Recent changes", in: app) else { return }
+    // At the largest text size, history is below the name editors in the lazy list.
+    if style == "largest" { app.swipeUp() }
+    guard tap("Recent changes", in: app, waitForReadiness: false) else { return }
     let first = app.buttons.matching(identifier: "viewer-change-row").firstMatch
     guard find(first, in: app) else { return }
     capture(app, "\(style)-edits-history")
@@ -129,9 +134,13 @@ final class ItemEditTests: XCTestCase {
     return see("Note from the phone", in: app)
   }
 
-  @MainActor private func tap(_ label: String, in app: XCUIApplication) -> Bool {
+  @MainActor private func tap(
+    _ label: String, in app: XCUIApplication, waitForReadiness: Bool = true
+  ) -> Bool {
     let element = app.buttons[label].firstMatch
-    guard find(element, in: app) else { return false }
+    guard find(element, in: app, named: label, waitForReadiness: waitForReadiness) else {
+      return false
+    }
     element.tap()
     return true
   }
@@ -139,12 +148,17 @@ final class ItemEditTests: XCTestCase {
   @MainActor private func see(_ text: String, in app: XCUIApplication) -> Bool {
     let element = app.descendants(matching: .any)
       .matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
-    return find(element, in: app)
+    return find(element, in: app, named: text)
   }
 
-  @MainActor private func find(_ element: XCUIElement, in app: XCUIApplication) -> Bool {
-    if element.waitForExistence(timeout: 3) && element.isHittable { return true }
-    // SwiftUI lazily exposes off-screen rows. Scroll both ways after dismissing an editor.
+  @MainActor private func find(
+    _ element: XCUIElement, in app: XCUIApplication, named name: String = "element",
+    waitForReadiness: Bool = true, file: StaticString = #filePath, line: UInt = #line
+  ) -> Bool {
+    if waitForReadiness && element.waitForExistence(timeout: 3) && element.isHittable {
+      return true
+    }
+    // SwiftUI only exposes some rows after scrolling; waiting cannot reveal them.
     for up in [true, false, true] {
       for _ in 0..<5 {
         if element.exists && element.isHittable { return true }
@@ -152,7 +166,7 @@ final class ItemEditTests: XCTestCase {
       }
     }
     if element.exists && element.isHittable { return true }
-    XCTFail("Could not find a hittable \(element): \(app.debugDescription)")
+    XCTFail("Could not find a hittable \(name)", file: file, line: line)
     return false
   }
 
