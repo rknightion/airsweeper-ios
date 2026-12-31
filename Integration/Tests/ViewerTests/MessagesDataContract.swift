@@ -48,10 +48,8 @@ private func messageFixtureViewer() throws -> Viewer {
   filter.types = ["pocsag"]
   let query = Search("kettle", filter: filter)
   let search = try #require(viewer.server.webSearch(query, scope: .everything))
-  let address = try #require(URLComponents(url: search.url, resolvingAgainstBaseURL: false))
-  let fragment = try #require(address.percentEncodedFragment)
-  let browser = try #require(URLComponents(string: fragment))
-  #expect(browser.path == "/search" && address.query == nil)
+  let browser = try browserAddress(search)
+  #expect(browser.path == "/search")
   let params = try #require(browser.queryItems)
   let terms = try #require(params.first { $0.name == "q" }?.value)
   let types = params.filter { $0.name == "type" }.compactMap(\.value)
@@ -65,12 +63,24 @@ private func messageFixtureViewer() throws -> Viewer {
   let itemRef = try panelAnchor(item, screen: "/search")
   #expect(try await viewer.item(itemRef).id == first.id)
 
-  let groups = try await viewer.conversations()
-  let group = try #require(groups.items.first)
-  let conversation = try #require(viewer.server.webConversation(group.id))
+  var calls = Filter()
+  calls.types = ["dmr"]
+  calls.callVisibility = .visible
+  let callQuery = Search(filter: calls)
+  let group = try #require(try await viewer.conversations(callQuery).items.first)
+  let window = try await ConversationWindow(group.id, query: callQuery).load(.around, using: viewer)
+  let focus = try #require(window.focus)
+  let conversation = try #require(viewer.server.webConversation(focus, query: window.query))
   let callRef = try panelAnchor(conversation, screen: "/calls")
-  let window = try await viewer.conversation(callRef)
-  #expect(window.key == group.key && window.recording == group.recording)
+  let callFilters = try browserAddress(conversation).queryItems ?? []
+  var browserCalls = Filter()
+  browserCalls.types = callFilters.filter { $0.name == "type" }.compactMap(\.value)
+  let visibility = callFilters.first { $0.name == "call_visibility" }?.value
+  browserCalls.callVisibility = visibility.flatMap(Filter.CallVisibility.init(rawValue:))
+  #expect(browserCalls.types == calls.types && browserCalls.callVisibility == calls.callVisibility)
+  let opened = try await viewer.conversation(callRef, query: Search(filter: browserCalls))
+  #expect(callRef == focus && opened.calls.contains { $0.id == focus })
+  #expect(opened.calls.map(\.id) == window.receptions.map(\.id))
 
   // The fragment must address the browser shell, not an API or server-level search URL.
   let (_, response) = try await URLSession.shared.data(from: search.url)
@@ -78,11 +88,16 @@ private func messageFixtureViewer() throws -> Viewer {
   #expect(response.mimeType == "text/html")
 }
 
-private func panelAnchor(_ link: ViewerWebLink, screen: String) throws -> ItemRef {
+private func browserAddress(_ link: ViewerWebLink) throws -> URLComponents {
   let address = try #require(URLComponents(url: link.url, resolvingAgainstBaseURL: false))
+  #expect(address.query == nil)
   let fragment = try #require(address.percentEncodedFragment)
-  let inner = try #require(URLComponents(string: fragment))
-  #expect(inner.path == screen && address.query == nil)
+  return try #require(URLComponents(string: fragment))
+}
+
+private func panelAnchor(_ link: ViewerWebLink, screen: String) throws -> ItemRef {
+  let inner = try browserAddress(link)
+  #expect(inner.path == screen)
   let key = try #require(inner.queryItems?.first { $0.name == "item" }?.value)
   let recording = try #require(inner.queryItems?.first { $0.name == "rec" }?.value)
   return ItemRef(key: key, recording: recording)

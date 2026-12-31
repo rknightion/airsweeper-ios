@@ -56,15 +56,20 @@ private struct MessagesDataRows<Controls: View>: View {
   let section: MessageSection
   @ViewBuilder let controls: () -> Controls
   @Environment(Library.self) private var library
-  @State private var state = ReadState<MessagesList>()
-  @State private var request = UUID()
-  @State private var completed: UUID?
-  @State private var append = false
+  @Environment(\.scenePhase) private var phase
+  @State private var state = MessagesPaging()
+  @State private var work = ScreenRequest<MessagesPaging.Action>(.refresh)
+  @State private var visible = false
+
+  private var idle: Bool {
+    !work.pending && !state.loading && !state.stopped && state.error == nil
+  }
 
   var body: some View {
+    let request = visible && phase == .active ? work.id : nil
     List {
       controls()
-      if let result = state.value, let page = result.page {
+      if let result = state.result, let page = result.page {
         Section(section.title) {
           if page.loading || page.indexing { Text("The viewer is still indexing this list.") }
           ForEach(page.notes.indices, id: \.self) { index in Text(page.notes[index]) }
@@ -75,35 +80,42 @@ private struct MessagesDataRows<Controls: View>: View {
               MessageDataLabel(row: row, section: section)
             }
           }
-          if page.after != nil {
-            if state.error == nil && !state.loading { Button("Load more") { fetch(true) } }
-          } else if result.rows.isEmpty && !page.loading && !page.indexing {
-            Text("No \(section.title.lowercased()) on this day.")
+          if idle {
+            if page.after != nil {
+              Button("Load more") { work.send(.next) }
+            } else if result.rows.isEmpty && !page.loading && !page.indexing {
+              Text("No \(section.title.lowercased()) on this day.")
+            }
           }
         }
       }
-      ReadStatus(state: state) {
-        if case .http(_, let problem?) = state.error, problem.needsFreshPage {
-          fetch(false)
-        } else {
-          fetch(append)
-        }
+      if state.loading || work.pending {
+        ProgressView(state.continuing ? "Looking for more matches" : "Loading")
+      } else if let error = state.error {
+        Label(error.localizedDescription, systemImage: "exclamationmark.triangle")
+        Button("Try again") { work.send(state.retryAction) }
+      } else if state.stopped {
+        Button("Resume") { work.send(state.retryAction) }
       }
     }
     .toolbar {
-      Button("Refresh", systemImage: "arrow.clockwise") { fetch(false) }
+      if state.loading || work.pending {
+        Button("Stop", systemImage: "stop.circle") {
+          state.stop()
+          work.stop()
+        }
+      } else {
+        Button("Refresh", systemImage: "arrow.clockwise") { work.send(.refresh) }
+      }
     }
+    .onAppear { visible = true }
+    .onDisappear { visible = false }
     .task(id: request) {
-      guard request != completed else { return }
-      let start = append ? state.value ?? initial : initial
-      await state.load { try await start.next(using: library.viewer) }
-      if !Task.isCancelled { completed = request }
+      guard let request else { return }
+      await work.perform(request) { action in
+        await state.load(action, request: request, initial: initial, using: library.viewer)
+      }
     }
-  }
-
-  private func fetch(_ more: Bool) {
-    append = more
-    request = UUID()
   }
 }
 
