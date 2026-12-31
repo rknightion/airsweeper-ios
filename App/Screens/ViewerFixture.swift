@@ -24,6 +24,9 @@
       else { throw ViewerError.invalidRequest }
       if let reply = try guideResponse(for: url) { return reply }
       if let reply = try await ListLifecycleFixture.shared.reply(to: url) { return reply }
+      if let reply = await ConversationFixture.response(for: url) {
+        return (Data(reply.utf8), response)
+      }
       let reply: String
       switch url.path {
       case "/readyz": reply = #"{"status":"ready"}"#
