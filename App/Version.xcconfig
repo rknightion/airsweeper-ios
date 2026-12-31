@@ -1,3 +1,4 @@
+PRODUCT_BUNDLE_IDENTIFIER = com.m7kni.airsweeper
 #include? "Signing.local.xcconfig"
 MARKETING_VERSION = 0.1
 CURRENT_PROJECT_VERSION = 1

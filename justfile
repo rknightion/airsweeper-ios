@@ -32,15 +32,26 @@ lint:
 test:
     swift test -Xswiftc -warnings-as-errors
 
-# Run the checks that need only Swift and just
+# Run the checks that need only Swift, Python 3 and just
 [group('check')]
 check: fmt-check lint test distribution-dry-run
 
 # Validate the TestFlight plan with invented settings, without Xcode or signing
 [group('check')]
 distribution-dry-run:
-    swift format lint --strict Distribution/DryRun.swift
-    swift -swift-version 6 Distribution/DryRun.swift </dev/null
+    python3 -I -B Distribution/dry_run.py </dev/null
+
+# Sign, verify and validate a disposable build without uploading (operator only)
+[group('distribution')]
+[positional-arguments]
+testflight-build number:
+    @/usr/bin/python3 -I -B Distribution/operator_build.py build "$1"
+
+# Build afresh, verify, validate and upload to TestFlight (operator only)
+[group('distribution')]
+[positional-arguments]
+testflight-upload number:
+    @/usr/bin/python3 -I -B Distribution/operator_build.py upload "$1"
 
 # Test against a disposable viewer from a source checkout with Docker, uv and FFmpeg
 [group('check')]
