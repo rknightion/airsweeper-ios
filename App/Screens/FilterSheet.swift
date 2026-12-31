@@ -7,6 +7,7 @@ struct FilterSheet: View {
   @State var draft: SearchOptions
   let apply: (SearchOptions) -> Void
   @Environment(\.dismiss) private var dismiss
+  @Environment(\.dynamicTypeSize) private var textSize
   @Environment(Library.self) private var library
   @FocusState private var focus: Field?
   @ScaledMetric(relativeTo: .body) private var editorHeight: CGFloat = 30
@@ -35,7 +36,6 @@ struct FilterSheet: View {
         actions
         form
       }
-      .filterFixtureTextSize()
       .navigationTitle("Filters")
       .navigationBarTitleDisplayMode(.inline)
       .task {
@@ -72,18 +72,19 @@ struct FilterSheet: View {
   }
 
   private var actions: some View {
-    ViewThatFits(in: .horizontal) {
-      HStack(spacing: 8) {
-        cancelAction.fixedSize(horizontal: true, vertical: false)
-        Spacer(minLength: 0)
-        confirmationAction.fixedSize(horizontal: true, vertical: false)
-      }
-      VStack(alignment: .leading, spacing: 8) {
-        cancelAction
-        confirmationAction
-      }
-      .frame(maxWidth: .infinity, alignment: .leading)
+    let stack = textSize.isAccessibilitySize
+    // Keep the same accessible controls when Dynamic Type changes their layout.
+    let layout =
+      stack
+      ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+      : AnyLayout(HStackLayout(spacing: 8))
+    return layout {
+      cancelAction
+        .frame(maxWidth: stack ? nil : .infinity, alignment: .leading)
+      confirmationAction
+        .frame(maxWidth: stack ? nil : .infinity, alignment: .trailing)
     }
+    .frame(maxWidth: .infinity, alignment: .leading)
     .buttonStyle(.plain)
     .foregroundStyle(Color.primary)
     .padding(.horizontal, 20)
