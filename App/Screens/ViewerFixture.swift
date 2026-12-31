@@ -18,6 +18,10 @@
     static let server = try! Server("https://fixture.invalid")
     static let viewer = Viewer(server: server) { request in
       if let editReply = try await ItemEditFixture.reply(to: request) { return editReply }
+      if SavedSearchFixture.enabled, let reply = try await SavedSearchFixture.session.reply(request)
+      {
+        return reply
+      }
       guard let url = request.url, request.httpMethod == "GET",
         let response = HTTPURLResponse(
           url: url, statusCode: 200, httpVersion: nil, headerFields: nil)

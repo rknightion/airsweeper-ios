@@ -39,14 +39,18 @@ struct OrderedResults: View {
   }
 
   var body: some View {
+    let appliedQuery = ordered
     SearchRows(
-      query: ordered, scope: scope, groups: groups, applied: applied, clear: clear,
+      query: appliedQuery, scope: scope, groups: groups, applied: applied, clear: clear,
       controls: OrderControls(
         scope: scope, order: $order, speech: $speech, includeShort: $includeShort),
       chips: chips, removeChip: removeChip, useSuggestedDates: useSuggestedDates
     )
     .id([order, String(speech), String(includeShort)])
     .navigationBarTitleDisplayMode(.inline)
+    .toolbar {
+      if scope != .conversations { SavedSearchAction(query: appliedQuery) }
+    }
   }
 }
 
