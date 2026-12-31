@@ -13,7 +13,7 @@
       if url.path == "/api/v1/calls/conversations" {
         row = """
           "start":"2025-01-02T12:00:00Z","calls":4,"matching":2,"some_encrypted":false,
-          "sound":true,"speakers":[{"value":"Example A"},{"value":"Example B"}],
+          "matching_seconds":4.25,"sound":true,"speakers":[{"value":"Example A"},{"value":"Example B"}],
           "members":[],"more_speakers":0,"transcribed":2,"first_words":"Example conversation"
           """
       } else {

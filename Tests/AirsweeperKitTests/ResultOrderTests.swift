@@ -25,6 +25,23 @@ private func page(_ order: String? = nil, rows: String = "", speech: Bool = fals
     """
 }
 
+@Test func conversationMatchingDurationIsOptional() async throws {
+  for expected: Double? in [nil, 0, 4.25] {
+    let duration = expected.map { "\"matching_seconds\":\($0)," } ?? ""
+    let row = """
+      {"key":"sample","recording":"example","title":"Test call","type":"example",
+      "start":"2025-01-02T12:00:00Z","seconds":12.5,\(duration)"calls":4,"matching":2,
+      "freq_hz":1000000,"encrypted":false,"some_encrypted":false,"sound":false,
+      "speakers":[],"members":[],"tags":[],"more_speakers":0}
+      """
+    let viewer = try viewerReply(page("longest", rows: row))
+    let result = try await viewer.conversations(Search(sort: .longest))
+    let card = try #require(result.items.first)
+    #expect(card.seconds == 12.5)
+    #expect(card.matchingSeconds == expected)
+  }
+}
+
 @Test func eachOrderAndSpeechCombination() async throws {
   for scope in [Scope.everything, .calls, .conversations] {
     let list: ListKind = scope == .conversations ? .conversations : .search

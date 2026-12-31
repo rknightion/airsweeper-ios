@@ -142,6 +142,8 @@ public struct ConversationCard: Located, Decodable {
   public let key, recording, title, type: String
   public let start: Date
   public let seconds: Double
+  /// Total matching call duration used for ranking, not the conversation's elapsed span.
+  public let matchingSeconds: Double?
   public let calls, matching, freqHz: Int
   public let encrypted, someEncrypted, sound: Bool
   public let speakers: [Identity]

@@ -35,6 +35,12 @@ final class ResultOrderTests: XCTestCase {
       app.buttons["Calls"].firstMatch.tap()
       capture(
         groups ? "groups" : "calls", containing: groups ? "Example conversation" : "Speech example")
+      if groups {
+        let card = all.matching(NSPredicate(format: "label CONTAINS 'Example conversation'"))
+          .firstMatch
+        XCTAssertTrue(card.label.contains("Matching audio: 4.25 s"))
+        XCTAssertTrue(card.label.contains("Elapsed: 12.5 s"))
+      }
       let menu = all.matching(identifier: "result-order").firstMatch
       XCTAssertTrue(menu.waitForExistence(timeout: 5))
       XCTAssertTrue(menu.label.contains(groups ? "Most calls" : "Longest"))

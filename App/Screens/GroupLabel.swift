@@ -8,7 +8,14 @@ struct GroupLabel: View {
     VStack(alignment: .leading, spacing: 5) {
       Text(group.to?.display ?? group.title).font(.headline)
       Text(group.start.formatted(date: .abbreviated, time: .standard))
-      Text("\(lengthLabel(group.seconds)) · \(group.calls) calls · \(group.matching) matching")
+      if let matching = group.matchingSeconds {
+        Text("Matching audio: \(lengthLabel(matching))")
+        Text(
+          "Elapsed: \(lengthLabel(group.seconds)) · \(group.calls) calls · \(group.matching) matching"
+        )
+      } else {
+        Text("\(lengthLabel(group.seconds)) · \(group.calls) calls · \(group.matching) matching")
+      }
       Text(frequencyLabel(group.freqHz))
         .foregroundStyle(.secondary)
       if group.encrypted {
