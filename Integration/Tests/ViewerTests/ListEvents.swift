@@ -14,7 +14,7 @@ import Testing
   #expect(try await readyBadge(viewer) >= 0)
 }
 
-private func readyBadge(_ viewer: Viewer) async throws -> Int {
+func readyBadge(_ viewer: Viewer) async throws -> Int {
   let (badges, badge) = AsyncStream<Int>.makeStream(bufferingPolicy: .bufferingNewest(1))
   return try await withThrowingTaskGroup(of: Int.self) { group in
     group.addTask {

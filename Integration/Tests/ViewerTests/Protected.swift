@@ -26,6 +26,7 @@ private func local(_ key: String) throws -> Server {
   let call = try #require(calls.items.first)
   let audio = try await viewer.audio(call.id, range: .bytes(0...63))
   #expect(audio.data.count == 64)
+  #expect(try await readyBadge(viewer) >= 0)
 }
 
 @Test func redirectBoundary() async throws {
@@ -35,6 +36,8 @@ private func local(_ key: String) throws -> Server {
   let retained = redirect
   await #expect(throws: ViewerError.http(307, nil)) { try await redirect.checkConnection() }
   await #expect(throws: ViewerError.http(307, nil)) { _ = try await redirect.audio(id) }
+  await #expect(throws: ViewerError.http(307, nil)) { try await redirect.events { _ in } }
   redirect.close()
   await #expect(throws: CancellationError.self) { try await retained.checkConnection() }
+  await #expect(throws: CancellationError.self) { try await retained.events { _ in } }
 }
