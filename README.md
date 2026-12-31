@@ -1,46 +1,81 @@
 # Airsweeper
 
-Airsweeper is a small iPhone client for the viewer on your home network. Filter a search, listen to conversations and follow links from daily summaries and alerts. Saved keeps links on the phone, even when the viewer is read-only.
+Airsweeper is an iPhone client for your Airsweeper viewer. Search recordings, listen to calls and browse daily activity and alerts. It plays recorded audio, not live radio. Some controls need a newer viewer or permission to write to it.
 
-**CI tests the package and builds the iPhone app for the simulator.** Playback has not yet been checked on a phone.
+## Connect the phone
 
-## Open the app
+1. For development, open `App/Airsweeper.xcodeproj` in Xcode with Swift 6.4. Select the Airsweeper scheme and an iPhone running iOS 17 or later. Xcode resolves the local AirsweeperKit package from the repository root. Set your development team and bundle identifier. Leave background audio enabled.
+2. Set a device passcode and unlock the phone. Put the phone on a network that can reach the viewer. Allow local network access when prompted. If you refused it, open iOS **Settings → Privacy & Security → Local Network** and allow Airsweeper.
+3. In **Server**, enter the viewer’s root address, including the scheme and any port, but no page path or login details. Use an address reachable from the phone: a loopback address points to the phone itself. If needed, enter the viewer’s access token in the separate field.
+4. **Check health** checks that the viewer’s search database is ready without saving. **Check and save** checks and selects the server. To switch later, open **Server settings** (the gear in **Saved**), select a saved server and choose **Check and save**. Switching stops playback and closes the previous connection.
 
-1. Open `App/Airsweeper.xcodeproj` in Xcode with Swift 6.4. Select the Airsweeper scheme and an iPhone running iOS 17 or later. Xcode should resolve the local AirsweeperKit package one directory up.
-2. Under Signing & Capabilities choose your development team and your own bundle identifier. Background Modes should include audio. Run the app and allow local network access when prompted.
-3. On the same Wi-Fi as the viewer, enter its root address, including the scheme and any port. Choose **Check and save**. The address must work from the phone. A loopback address points back to the phone.
-4. Submit a search or open Calls. Open a call with available sound and tap **Play call**. Leave the screen, lock the phone and check pause and resume. The Lock Screen should show a generic title. Stop or finish the call and check that other audio can resume.
-5. Tap **Save** on an item. Relaunch with Wi-Fi off. Saved should still show the type and time saved. Reconnect to open the item. Swipe to remove a link even if the item is gone.
+Prefer HTTPS. HTTP sends data and tokens in plain text, so use it only on a trusted network. If iOS blocks an HTTP address, use HTTPS rather than disabling transport security. Addresses and tokens stay in this phone’s passcode-protected Keychain, without sync or backup. Removing the device passcode removes those connections.
 
-Use a trusted network. If the viewer requires an access token, enter it separately from the root address. Prefer HTTPS. HTTP sends data and tokens in plain text. For local HTTP try an unqualified name or a name ending in `.local`. The app declares local network access and leaves general transport security enabled. A numeric address may need a specific transport security exception. Keep deployment settings and received data out of Git.
+## Find recordings
 
-## Find and listen
+Enter plain words or a viewer query in **Search**. Use **Filters** for exact frequencies or ranges in MHz, length in seconds, minimum signal-to-noise ratio in dB, and types, receivers, identities or tags. If the viewer cannot supply a list of choices, you can still enter a filter manually. Tap **Apply** to use the draft; remove individual filters with the chips above the results. **From** is included and **Before** is excluded. Date controls use the phone’s time zone; **Latest recorded day** uses the viewer’s recorded-day bounds.
 
-Search accepts viewer queries as well as plain words. Apply **Filters** to narrow a search. The date controls use the phone's time zone. The start is included and the end is excluded. A new matches button offers to refresh the visible list when the viewer loads more items.
+In **Calls**, use **Show** to switch between calls and conversations. **With speech** finds calls with transcripts. **Include short and silent calls** is in the order menu. Search and Calls can sort by newest, oldest, longest or shortest. Individual results also offer strongest and frequency; conversations offer most calls. When shown, **Matching audio** is the duration used for conversation length ordering; **Elapsed** is the span of the conversation.
 
-In **Calls**, choose individual calls or conversations. Open a conversation to see the selected call in context. **Play conversation** loads the rest of the group and plays available calls in order. It skips encrypted calls and duplicate receptions. Open a call to choose cleaned audio where available. Use the player below the tabs to pause, continue, skip or stop. The Lock Screen title should be “Radio call”.
+If an older viewer rejects or silently ignores a requested order or speech filter, the app shows update guidance rather than treating unverified results as ordered. Choose **Viewer order** and turn off **With speech** to return to basic browsing.
 
-**Day** starts with the latest recording day. The viewer sets the London day boundaries, including clock changes. Choose another date or look for words in that day's calls. **Alerts** shows the shared inbox. Its badge counts unread summaries. Opening an example leaves it unread. Manage rules and mark alerts seen in the viewer.
+Scroll to continue a results list or tap **Load more**. Use **Stop** to stop a continuation. Counts can be incomplete while the viewer searches or indexes. **Show new matches** refreshes the list when arrivals are found. A failed refresh can keep loaded rows; use **Try again** or pull to refresh. If the viewer offers a narrower date range, **Use suggested dates** applies it and retries the search.
 
-**Saved** keeps local links separate from viewer favourites. Known moves update automatically. If there are several matches, open a recording and save that item to keep its own link. A missing item stays in Saved until you remove it. Use the gear in Saved to change the server. Changing servers stops playback.
+## Listen
 
-## Code and tests
+- Open a call and choose **Play call**. If available, choose **Play cleaned audio** or ask the viewer to **Make cleaned copy**. If the request is not confirmed, check for the copy before trying again.
+- Open a conversation for the selected call in context. Nearby calls show pauses, folded duplicate receptions and transcripts where available. Use **Load earlier calls** or **Load later calls** to see more. **Play conversation** starts from the beginning; **Play from here** starts at or after that row. Playback skips encrypted calls and uses one playable reception per folded line.
+- **Play all** queues playable results in the chosen order, fetching more as needed. For conversation results it plays each matching conversation in full. **Not heard yet** filters to calls not marked heard on this phone. **Clear heard marks** clears those marks for the current viewer. They are not the viewer’s shared seen state.
+- Open the mini player for speed, seeking, ten-second jumps and previous or next call. Tap a timed transcript segment to jump to it. Where offered, **Skip this channel for 15 minutes** skips that frequency in the queue. The player prepares the next call and can continue past missing audio.
 
-`Sources/AirsweeperKit` uses Foundation and Observation with no external package dependencies. `App` owns SwiftUI, preferences and the single background player. Saved server addresses and optional tokens stay in the passcode-protected keychain on this phone, outside backups. Removing the phone passcode removes these connections. Preferences store each link’s key, recording, type and save time under a separate identifier for each server. It does not archive messages, transcripts or audio.
+## Browse Day, messages and alerts
 
-From the repository root with Swift 6.4 and just installed, run the following.
+**Day** opens the latest recording day. Choose another date or find words in that day’s calls. The viewer sets the London day boundaries, including clock changes.
+
+Open **Day → Messages and data** and use **List** to choose **Messages**, **Pages without text** or **Protocol reports**. **Checked and clear** limits that list to unencrypted results with passed checks. A header check does not confirm a complete payload. The list shows text, payload and check status separately and does not preview withheld text or encrypted payloads. **Load more** can look past slices without new rows; use **Stop** and **Resume** to control that search. A failed read shows an error and **Try again**, not an empty-day result. If the viewer does not support the list, check its version; basic Day browsing remains separate.
+
+**Alerts** shows the shared inbox; its badge counts unread summaries. Opening an example leaves the alert unread. Set up and manage alerts in the web viewer.
+
+When offered, **Open in web viewer** opens the destination on the configured viewer without passing the app’s token. The browser may need its own access. The app warns if the browser cannot keep the order or reproduce the filters. Search words and filters may remain in browser history.
+
+## Save and edit
+
+**Save** keeps an item link on the phone even with a read-only viewer. It is separate from starring an item on the viewer. Known moves update the link. If several recordings match, choose one and save that item to keep its own link. Missing links stay in **Saved** until you remove them. The link is available offline, not the item itself.
+
+Open **Viewer notes and tags** on an item. A writable viewer lets you star items, edit notes and manual tags, and correct eligible transcripts or radio and talkgroup names. These are shared changes. If another edit wins, compare both versions before choosing whether to replace the viewer’s version. **Recent changes** lets you review and undo eligible changes without replacing later edits. If a write is not confirmed, check the viewer before making a new request.
+
+## Downloads and privacy
+
+Open **Download call**, **Download conversation** or **Download first … calls** for up to ten playable calls in the loaded list. Choose **Download now** and stay on that screen. You can pause and resume partial downloads, but only completed originals can play offline. **Saved → Downloads** lets you play those files and remove this server’s downloads and Day summary. The audio limit is 250 MB per server profile. **Day** can show an old summary when the viewer is unavailable. This is not offline search or a copy of the viewer.
+
+Downloads can contain private audio. They keep limited call details, not transcripts, notes or identities. Do not assume later changes on the viewer remove files already downloaded. Downloads, the saved Day summary and heard marks are kept in protected local storage excluded from backup. Saved item links use app preferences and do not have those same storage guarantees. Forgetting a server removes its profile, saved links, downloads and Day summary from the app.
+
+The app has no analytics and does not add received content to the system search index. Now Playing uses the generic title **Radio call**, not call details. Keep server settings, received content and local identifiers out of Git, logs and screenshots.
+
+## Build and verify
+
+Use Swift 6.4, Python 3 and just. From this repository’s root:
 
 ```sh
 just setup
 just check
-just test-viewer /path/to/airsweeper
 ```
 
-The first check builds the library, runs Swift Testing against invented replies, checks formatting and parses the app sources. You can also run `swift test` for the package alone.
+`just check` checks formatting, builds and tests the Swift package, parses the app sources and runs the credential-free TestFlight rehearsal (`just distribution-dry-run`). Parsing does not prove the iPhone app builds. [CI](.github/workflows/ci.yml) runs `just build-app` to build for the simulator without signing and `just test-app` to run the simulator tests, audit accessibility and capture screenshots. The separate viewer contract job uses the viewer pinned in that workflow.
 
-The separate integration check needs a viewer checkout with its test support, uv, Docker and FFmpeg. Run it on Linux. It starts the real viewer with a disposable ParadeDB, the viewer's invented evening and a generated tone. The fixture sets up an alert before a late import. The tests check that the shared inbox stays unread. They also write, replay, conflict, undo and redo edits in that database. A second local socket never sends a reply so the client has to time out. No running viewer, network address or credentials are needed.
+To reproduce the pinned HTTP contract, use a Linux checkout of the viewer at the revision in the workflow, with Swift 6.4, Docker, uv and FFmpeg available:
 
-## Using the client
+```sh
+AIRSWEEPER_ORDER_CONTRACT=1 just test-viewer /path/to/airsweeper
+```
+
+The flag seeds the ordering fixture and checks sorting and speech across pages. The harness starts a loopback viewer and disposable ParadeDB using invented recordings and generated audio. All database writes go to that disposable instance. Do not point it at a running viewer or supply credentials. The older-viewer sort recovery is also covered by the simulator fixture; the pinned HTTP job is not a test of every older viewer release.
+
+See the [TestFlight build notes](Distribution/README.md) for the rehearsal, coordinator-only recipes and checks that still require an iPhone.
+
+## Using AirsweeperKit
+
+`Sources/AirsweeperKit` uses Foundation and Observation with no external package dependencies. The SwiftUI app owns preferences, Keychain profiles and the background player. This example finds a candidate on a viewer that does not require a token:
 
 ```swift
 import AirsweeperKit
@@ -61,16 +96,8 @@ func firstPlayableCandidate(at address: String) async throws -> ItemRef? {
 }
 ```
 
-Use `Search(filter: page.filter)` to count a message list with its implicit restrictions. Keep the first marker to count arrivals. Send each cursor back with exactly the same query, even after an empty page. Counts have their own cursor. Use `after` for every paged list, including devices. If a list expires or belongs to a different search, start a new list. Keep both parts of `ItemRef` and use the returned id if an item moves.
+Send each cursor back with the same query, even after an empty page. Counts have their own cursor. Use `Search(filter: page.filter)` to count a message list with its implicit restrictions, and keep the first marker for counting arrivals. Restart a list if it expires or the query changes. Keep both parts of `ItemRef` and use the returned ID if the item moves.
 
-Check `audioState` before giving `audioURL` to a player. For a download, keep the chosen copy's quoted `etag` and verify the actual range reply. Pass it as `ifRange` with the next byte range. Append only at the expected offset. A nil response range replaces the file. On HTTP 416 check the size again.
+Check `audioState` before using `audioURL`. When resuming a download, pass the chosen copy’s quoted `etag` as `ifRange` with the next byte range. Verify the response range before appending. A full response replaces the file; on HTTP 416 check the size again.
 
-For a note, read `edits` and check `writable`. Pass the displayed note as `was`. On HTTP 409 with `changed_meanwhile`, show both `current` and `yours`, including explicit nulls. If undo or redo returns a job, check its state and then read the change for held items.
-
-Reads have a 12 second inactivity timeout and a 45 second resource budget. The app keeps loaded rows during a failed refresh. Try a read again after a delay when the server permits it. The client never deliberately replays a write. For safe retries, create a fresh UUID and keep it with the request before calling `save`, `undo` or `redo`. Pass it as `idempotencyKey`. Within 24 hours, resend only the same request with that key. Using a different operation or body returns a conflict. Without a saved key, or after the window expires, check history first.
-
-## What to do next
-
-- Check VoiceOver, the largest Dynamic Type sizes and both appearances. Test a denied network permission, interrupted playback, headphones disconnecting and a change of server.
-- Decide whether Saved should sync with viewer favourites. Add a note editor with a conflict screen before enabling writes. The package covers individual edits and history. Bulk editing, jobs beyond status checks, live radio and general offline downloads are outside this starter.
-- Review the privacy declarations and backup settings before a public release.
+Before changing a note, check `edits.writable` and pass the displayed note as `was`. On HTTP 409 with `changed_meanwhile`, show `current` and `yours`, including explicit nulls. If undo or redo returns a job, check its state and then read the change for held items. For journalled edits, create and retain an `idempotencyKey` before calling `save`, `undo` or `redo`. Within 24 hours, retry only the same operation and body with that key. After that, or without the original key, check history first. For writes without a receipt, read back the viewer state instead of replaying an unconfirmed request.

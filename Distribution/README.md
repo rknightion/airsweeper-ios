@@ -1,15 +1,17 @@
 # TestFlight builds
 
-`just distribution-dry-run` runs the same build, verification, validation and
-upload sequence with fake tools in an isolated folder. It checks refusals and
-cleanup, including a failed validation and an existing profile. It needs only
-Python 3, reads no local settings or credentials, and runs in `just check`.
-It cannot prove that Apple accepts a build.
+From the repository root, run `just distribution-dry-run`. It runs the same
+build, verification, validation and upload sequence with fake tools in an
+isolated folder. It checks refusals and cleanup, including a failed validation
+and an existing profile. It needs only Python 3 and just, reads no local settings
+or credentials and does not use Xcode or contact Apple. CI runs it as part of
+`just check`. It cannot prove that Apple accepts a build.
 
 ## Coordinator only
 
-Use a dedicated, disposable Mac account and a trusted checkout. The operator
-recipes need just, system Python 3, Xcode with `altool` supporting
+Use a dedicated, disposable Mac account and a trusted checkout. Confirm the
+exact commit to distribute has a green push run on `main` before building.
+The operator recipes need just, system Python 3, Xcode with `altool` supporting
 `--p8-file-path`, and OpenSSL 3 with `pkcs12 -legacy`. The helper checks the
 standard Apple Silicon and Intel Homebrew OpenSSL 3 locations before trying
 `/usr/bin/openssl`. It does not depend on Homebrew being on the SSH path.
@@ -59,3 +61,35 @@ installed profile before checking the exported app. A hangup, interrupt or
 termination requests a stop after the current command. Cleanup still runs.
 A forced kill or power loss cannot run cleanup: discard the disposable account
 and check the upload status before retrying an interrupted upload.
+
+## TestFlight notes for this build
+
+- Connect to a viewer with an optional access token and switch between saved
+  servers. Search with quick filters, sort results and find calls with speech.
+- Play ordered results or folded conversations. Download original call audio
+  for offline listening and reopen the last saved Day summary without the viewer.
+- In Day, browse messages, pages without text and protocol reports. Open
+  supported destinations in the web viewer without sharing the app’s token.
+
+## Check on an iPhone after upload
+
+Use a test viewer and invented recordings. Do not put addresses, tokens or
+received content in screenshots or logs. Simulator results are not phone proof.
+
+1. Deny local network access for a local test viewer, then allow it in iOS
+   Settings and reconnect. Confirm **Check health** does not switch servers.
+   Switch with **Check and save** while playing a call: playback should stop,
+   and saved links and downloads should follow the selected profile.
+2. Play a call, leave the app and lock the phone. Check the generic **Radio
+   call** title, pause and resume, an audio interruption and unplugging or
+   disconnecting headphones. Stop playback and check that other audio can resume.
+3. Open Day online and download a call. Turn off Wi-Fi and mobile data, then
+   relaunch. Check that Saved still shows links, Day shows the old summary and
+   **Saved → Downloads** plays the completed original. Reconnect and verify
+   **Remove all downloads and Day summary** clears those files, not saved links.
+4. With an older test viewer, request an unsupported order, then recover with
+   **Viewer order** and **With speech** off. On a supported viewer, try the
+   three lists in **Messages and data**, including **Checked and clear**.
+   Check that the browser asks for its own access when needed.
+5. Try the main controls with VoiceOver, the largest text size and both light
+   and dark appearances. Check that labels and controls remain reachable.

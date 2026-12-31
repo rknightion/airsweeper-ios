@@ -158,11 +158,14 @@ struct SettingsView: View {
         "If you refused local access, open Settings → Privacy & Security → Local Network and allow Airsweeper. Check Wi-Fi and the viewer address too."
       )
       Text(
-        "Select a saved server and choose Check and save to switch. Addresses and tokens stay in this phone’s keychain. Removing the phone passcode removes these connections."
+        "Check health tests the connection without saving. Choose Check and save to connect or switch servers. Switching stops playback. Addresses and tokens stay in this phone’s keychain. Removing the phone passcode removes these connections."
       )
       Text("Offline storage").font(.headline).accessibilityAddTraits(.isHeader)
       Text(
-        "This phone keeps the last Day summary for each server. It saves audio and call details only when you request a download. These files stay out of backups. Switching servers keeps them separate. To remove them, open Saved → Downloads or forget the server."
+        "Saved keeps links, not copies of items. For offline listening, choose a download and tap Download now. Play completed originals in Saved → Downloads. The last saved Day summary may be out of date."
+      )
+      Text(
+        "Downloads and the Day summary stay separate for each server and out of backups. Remove them in Saved → Downloads or forget the server."
       )
     }
   }
