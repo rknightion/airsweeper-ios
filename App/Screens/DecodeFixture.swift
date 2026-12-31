@@ -1,6 +1,9 @@
 #if DEBUG
   @testable import AirsweeperKit
   import Foundation
+  #if canImport(FoundationNetworking)
+    import FoundationNetworking
+  #endif
 
   extension ViewerFixture {
     static let decodeViewer = Viewer(server: server) { request in

@@ -5,6 +5,7 @@ import SwiftUI
 /// Store references per server. Reopen the current item to honour moves and redactions.
 @MainActor @Observable final class Library {
   let viewer: Viewer
+  let listening: ListeningHistory
   private let key: String
   private(set) var saved: [Bookmark] {
     didSet {
@@ -26,10 +27,12 @@ import SwiftUI
       .bookmarkKey ?? "saved." + UUID().uuidString
     #if DEBUG
       if ViewerFixture.selected != nil {
+        listening = ListeningHistory(server: server, persistent: false)
         saved = []
         return
       }
     #endif
+    listening = ListeningHistory(server: server)
     let data = UserDefaults.standard.data(forKey: key) ?? Data()
     saved = (try? JSONDecoder().decode([Bookmark].self, from: data)) ?? []
   }

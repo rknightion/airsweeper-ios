@@ -131,6 +131,7 @@ private enum Vault {
 
   func viewer(for server: Server) -> Viewer {
     #if DEBUG
+      if ListPlaybackFixture.selected { return ListPlaybackFixture.viewer }
       if ViewerFixture.selected != nil {
         return ProcessInfo.processInfo.arguments.contains("-fixture-decode")
           ? ViewerFixture.decodeViewer : ViewerFixture.viewer

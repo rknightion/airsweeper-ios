@@ -38,8 +38,10 @@ final class ProtectedPlaybackTests: XCTestCase {
   @MainActor func testQueueCancelsProtectedDownloadWhenReplaced() async throws {
     let token = UUID().uuidString
     let download = Download()
+    let calls = PlayerFixture.queue.items
     let viewer = Viewer(server: ViewerFixture.server, token: token) { request in
       let url = try XCTUnwrap(request.url)
+      XCTAssertTrue(url.path.contains(calls[1].key), "Muted calls must not be requested")
       let authorised = request.value(forHTTPHeaderField: "Authorization") == "Bearer " + token
       XCTAssertTrue(authorised)
       if url.path.hasSuffix("/audio/state") {
@@ -59,22 +61,26 @@ final class ProtectedPlaybackTests: XCTestCase {
     }
     let player = CallPlayer()
     defer { player.stop() }
-    let calls = PlayerFixture.queue.items
-    player.start(Playback([calls[0]]), using: viewer)
+    let history = ListeningHistory(server: viewer.server, persistent: false)
+    history.skip(1_000_000)
+    player.start(
+      Playback(Array(calls.prefix(2))), using: viewer, history: history,
+      channel: { $0 == calls[0] ? 1_000_000 : 1_000_050 })
     for _ in 0..<250 {
       if await download.began { break }
       try await Task.sleep(for: .milliseconds(20))
     }
     let started = await download.began
     XCTAssertTrue(started, "Requested protected audio")
-    player.start(Playback([calls[1]]), using: PlayerFixture.viewer)
+    player.start(Playback([calls[2]]), using: PlayerFixture.viewer)
     for _ in 0..<250 {
       if await download.cancelled, !player.preparing { break }
       try await Task.sleep(for: .milliseconds(20))
     }
     let cancelled = await download.cancelled
     XCTAssertTrue(cancelled)
-    XCTAssertEqual(player.current, calls[1])
+    XCTAssertEqual(player.current, calls[2])
+    XCTAssertTrue(history.heard.isEmpty, "Waiting for a protected download is not listening")
     XCTAssertNil(player.error)
   }
 }
