@@ -16,15 +16,14 @@ import SwiftUI
   }
 
   static func viewer(for server: Server) -> Viewer {
-    #if DEBUG
-      if ViewerFixture.selected != nil { return ViewerFixture.viewer }
-    #endif
-    return Viewer(server: server)
+    Connections.shared.viewer(for: server)
   }
 
   init(server: Server) {
     viewer = Self.viewer(for: server)
-    key = "saved." + server.url.absoluteString
+    key =
+      Connections.shared.profiles.saved.first { $0.address == server.url.absoluteString }?
+      .bookmarkKey ?? "saved." + UUID().uuidString
     #if DEBUG
       if ViewerFixture.selected != nil {
         saved = []
