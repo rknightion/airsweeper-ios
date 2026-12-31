@@ -1,5 +1,6 @@
 import AirsweeperKit
 import SwiftUI
+import UIKit
 
 struct FilterSheet: View {
   let calls: Bool
@@ -7,7 +8,8 @@ struct FilterSheet: View {
   let apply: (SearchOptions) -> Void
   @Environment(\.dismiss) private var dismiss
   @Environment(Library.self) private var library
-  @FocusState private var focus: NumberField?
+  @FocusState private var focus: Field?
+  @ScaledMetric(relativeTo: .body) private var editorHeight: CGFloat = 30
   @State private var catalogue = ReadState<Catalogue>()
   @State private var searchChoices = ReadState<SearchFilterChoices>()
   @State private var callChoices = ReadState<CallFilterChoices>()
@@ -15,39 +17,27 @@ struct FilterSheet: View {
   @State private var wantsLatest = false
   @State private var latestProblem: String?
 
-  private enum NumberField: Hashable { case frequency, belowMHz, minimumSeconds, belowSeconds, snr }
+  private enum Field: Hashable {
+    case frequency, belowMHz, minimumSeconds, belowSeconds, snr, identity
+
+    var keyboard: UIKeyboardType {
+      switch self {
+      case .snr: .numbersAndPunctuation
+      case .identity: .default
+      default: .decimalPad
+      }
+    }
+  }
 
   var body: some View {
     NavigationStack {
-      Form {
-        frequency
-        measurements
-        choices
-        time
-        match
-        checks
-        Button("Reset filters") {
-          resetTimeRequest()
-          draft = SearchOptions()
-        }
+      VStack(spacing: 0) {
+        actions
+        form
       }
-      .autocorrectionDisabled()
-      .textInputAutocapitalization(.never)
-      .scrollDismissesKeyboard(.interactively)
+      .filterFixtureTextSize()
       .navigationTitle("Filters")
-      .toolbar {
-        ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-        ToolbarItem(placement: .confirmationAction) {
-          if focus != nil {
-            Button("Done") { focus = nil }.accessibilityLabel("Hide keyboard")
-          } else {
-            Button("Apply") {
-              apply(draft)
-              dismiss()
-            }.disabled(draft.validation != nil)
-          }
-        }
-      }
+      .navigationBarTitleDisplayMode(.inline)
       .task {
         await searchChoices.load { try await library.viewer.searchFilterChoices() }
         if searchChoices.error != nil {
@@ -62,22 +52,113 @@ struct FilterSheet: View {
     }
   }
 
+  private var form: some View {
+    Form {
+      frequency
+      measurements
+      choices
+      time
+      match
+      checks
+      Button("Reset filters") {
+        resetTimeRequest()
+        draft = SearchOptions()
+      }
+      .tint(Color.primary)
+    }
+    .autocorrectionDisabled()
+    .textInputAutocapitalization(.never)
+    .scrollDismissesKeyboard(.interactively)
+  }
+
+  private var actions: some View {
+    HStack(spacing: 12) {
+      Button {
+        dismiss()
+      } label: {
+        actionTitle("Cancel")
+      }
+      Spacer(minLength: 0)
+      if focus != nil {
+        Button {
+          focus = nil
+        } label: {
+          actionTitle("Done")
+        }
+        .accessibilityLabel("Hide keyboard")
+      } else {
+        Button {
+          apply(draft)
+          dismiss()
+        } label: {
+          actionTitle("Apply")
+        }
+        .disabled(draft.validation != nil)
+      }
+    }
+    .buttonStyle(.plain)
+    .foregroundStyle(Color.primary)
+    .padding(.horizontal, 20)
+    .padding(.vertical, 4)
+    .background(Color(uiColor: .systemBackground))
+  }
+
+  private func actionTitle(_ title: LocalizedStringKey) -> some View {
+    Text(title)
+      .font(.body.weight(.semibold))
+      .fixedSize(horizontal: false, vertical: true)
+      .padding(.horizontal, 12)
+      .padding(.vertical, 4)
+      .frame(minHeight: 44)
+      .background(Color.primary.opacity(0.09), in: RoundedRectangle(cornerRadius: 12))
+      .overlay {
+        RoundedRectangle(cornerRadius: 12)
+          .strokeBorder(Color.primary.opacity(0.55))
+          .allowsHitTesting(false)
+          .accessibilityHidden(true)
+      }
+  }
+
+  private func field(_ title: LocalizedStringKey, text: Binding<String>, focus key: Field)
+    -> some View
+  {
+    VStack(alignment: .leading, spacing: 6) {
+      Text(title)
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityHidden(true)
+      TextField("", text: text)
+        .accessibilityLabel(title)
+        .keyboardType(key.keyboard)
+        .focused($focus, equals: key)
+        .padding(.horizontal, 8)
+        .frame(minHeight: max(44, editorHeight))
+        .overlay {
+          RoundedRectangle(cornerRadius: 8)
+            .strokeBorder(Color.primary.opacity(0.55))
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+    }
+    .font(.body)
+    .foregroundStyle(Color.primary)
+  }
+
   private var frequency: some View {
     Section {
-      TextField(
+      field(
         "Frequency in MHz",
         text: Binding(
           get: { draft.frequencyText() },
           set: {
             draft.frequency = ""
             draft.frequencyMHz = $0
-          })
+          }),
+        focus: .frequency
       )
-      .accessibilityLabel("Frequency in MHz")
-      .keyboardType(.decimalPad)
-      .focused($focus, equals: .frequency)
-      if let problem = draft.frequencyProblem { Text(problem).foregroundStyle(.primary) }
-      TextField(
+      if let problem = draft.frequencyProblem {
+        Text(problem).fixedSize(horizontal: false, vertical: true)
+      }
+      field(
         "Below (MHz)",
         text: Binding(
           get: { draft.belowMHz },
@@ -86,32 +167,33 @@ struct FilterSheet: View {
             draft.frequency = ""
             draft.frequencyMHz = start
             draft.belowMHz = $0
-          })
+          }),
+        focus: .belowMHz
       )
-      .keyboardType(.decimalPad)
-      .focused($focus, equals: .belowMHz)
       Menu("UK band presets") {
         ForEach(FrequencyBand.allCases, id: \.self) { band in
           Button(band.rawValue) { draft.setFrequency(band) }
         }
       }
+      .tint(Color.primary)
     } header: {
-      Text("Frequency")
+      FilterSectionTitle("Frequency")
     } footer: {
       Text("Leave Below empty for one frequency, or enter both ends for a range.")
+        .foregroundStyle(Color.primary)
+        .fixedSize(horizontal: false, vertical: true)
     }
   }
 
   private var measurements: some View {
-    Section("Length and strength") {
-      TextField("Length at least (seconds)", text: $draft.minimumSeconds)
-        .keyboardType(.decimalPad).focused($focus, equals: .minimumSeconds)
-      TextField("Length below (seconds)", text: $draft.belowSeconds)
-        .keyboardType(.decimalPad).focused($focus, equals: .belowSeconds)
+    Section {
+      field("Length at least (seconds)", text: $draft.minimumSeconds, focus: .minimumSeconds)
+      field("Length below (seconds)", text: $draft.belowSeconds, focus: .belowSeconds)
       if let problem = draft.lengthProblem { Text(problem) }
-      TextField("Minimum signal-to-noise ratio (dB)", text: $draft.minimumSNR)
-        .keyboardType(.numbersAndPunctuation).focused($focus, equals: .snr)
+      field("Minimum signal-to-noise ratio (dB)", text: $draft.minimumSNR, focus: .snr)
       if let problem = draft.strengthProblem { Text(problem) }
+    } header: {
+      FilterSectionTitle("Length and strength")
     }
   }
 
@@ -124,7 +206,7 @@ struct FilterSheet: View {
   }
 
   private var choices: some View {
-    Section("Channel and tags") {
+    Section {
       choiceLink("Signal types", options: types, selected: $draft.typeChoices, legacy: $draft.type)
       choiceLink(
         "Receivers", options: searchChoices.value?.receivers.map(\.choice) ?? [],
@@ -132,11 +214,13 @@ struct FilterSheet: View {
       choiceLink("Tags", options: tags.value ?? [], selected: $draft.tagChoices, legacy: $draft.tag)
       identityLink("Talkgroup", kind: .talkgroup, selected: $draft.talkgroup)
       identityLink("Radio", kind: .radio, selected: $draft.radio)
-      TextField("Other radio or group identity", text: $draft.identity)
+      field("Other radio or group identity", text: $draft.identity, focus: .identity)
       if let problem = draft.choiceProblem { Text(problem) }
       if searchChoices.error != nil || tags.error != nil {
         Text("Some lists are unavailable. You can still enter a filter manually.")
       }
+    } header: {
+      FilterSectionTitle("Channel and tags")
     }
   }
 
@@ -156,12 +240,9 @@ struct FilterSheet: View {
         legacy.wrappedValue = ""
         selected.wrappedValue = $0
       })
-    return NavigationLink {
+    return choiceRow(title, value: selection.wrappedValue.map(\.title).joined(separator: ", ")) {
       TypePicker(title: title, options: options, selection: selection, manual: true)
-    } label: {
-      LabeledContent(title, value: selection.wrappedValue.map(\.title).joined(separator: ", "))
     }
-    .accessibilityIdentifier("filter-choices-\(title)")
   }
 
   private func identityLink(
@@ -169,17 +250,32 @@ struct FilterSheet: View {
   )
     -> some View
   {
-    NavigationLink {
+    choiceRow(title, value: selected.wrappedValue?.title ?? "") {
       IdentityPicker(
         title: title, kind: kind, initial: callChoices.value, selected: selected)
-    } label: {
-      LabeledContent(title, value: selected.wrappedValue?.title ?? "")
     }
+  }
+
+  private func choiceRow<Destination: View>(
+    _ title: String, value: String, @ViewBuilder destination: () -> Destination
+  ) -> some View {
+    NavigationLink {
+      destination()
+    } label: {
+      VStack(alignment: .leading, spacing: 4) {
+        Text(title).font(.body)
+        if !value.isEmpty { Text(value).font(.subheadline) }
+      }
+      .fixedSize(horizontal: false, vertical: true)
+      .foregroundStyle(Color.primary)
+    }
+    .accessibilityLabel(Text(title))
+    .accessibilityValue(Text(value.isEmpty ? "None selected" : value))
     .accessibilityIdentifier("filter-choices-\(title)")
   }
 
   private var time: some View {
-    Section("Time on this phone") {
+    Section {
       Menu("Time presets") {
         ForEach(SearchTimePreset.allCases, id: \.self) { preset in
           Button(preset.rawValue) {
@@ -188,15 +284,20 @@ struct FilterSheet: View {
           }
         }
       }
+      .tint(Color.primary)
       Button("Latest recorded day") {
         latestProblem = nil
         wantsLatest = true
-      }.disabled(wantsLatest)
+      }
+      .tint(Color.primary)
+      .disabled(wantsLatest)
       if wantsLatest { ProgressView("Finding the latest recorded day") }
       if let latestProblem { Text(latestProblem) }
       TimeEdge(title: "From", date: timeEdge($draft.from))
       TimeEdge(title: "Before", date: timeEdge($draft.to))
       if let problem = draft.timeProblem { Text(problem) }
+    } header: {
+      FilterSectionTitle("Time on this phone")
     }
   }
 
@@ -231,7 +332,7 @@ struct FilterSheet: View {
   }
 
   private var match: some View {
-    Section("Match") {
+    Section {
       if !calls {
         Picker("Kind", selection: $draft.kind) {
           Text("Any").tag(Kind?.none)
@@ -244,11 +345,13 @@ struct FilterSheet: View {
       Toggle("Has audio", isOn: $draft.audio)
       Toggle("Viewer favourite", isOn: $draft.favourite)
       Toggle("Has a note", isOn: $draft.note)
+    } header: {
+      FilterSectionTitle("Match")
     }
   }
 
   private var checks: some View {
-    Section(calls ? "Digital calls" : "Checks") {
+    Section {
       Picker("Encryption", selection: $draft.encrypted) {
         Text("Any").tag(Bool?.none)
         Text("Clear").tag(Optional(false))
@@ -272,6 +375,8 @@ struct FilterSheet: View {
           Text("No check").tag(Optional(Check.none))
         }
       }
+    } header: {
+      FilterSectionTitle(calls ? "Digital calls" : "Checks")
     }
   }
 
