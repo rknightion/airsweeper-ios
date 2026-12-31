@@ -30,12 +30,8 @@ struct ConversationView: View {
         } else {
           Section {
             if lastPlayable != nil || window.earlier > 0 || window.later > 0 {
-              Button {
-                play(window, from: nil)
-              } label: {
-                ConversationPlayLabel(title: "Play conversation")
-              }
-              .disabled(pending != nil)
+              Button("Play conversation") { play(window, from: nil) }
+                .disabled(pending != nil)
             } else {
               Text("No stored sound in these calls.")
             }
@@ -73,6 +69,7 @@ struct ConversationView: View {
         ? Color(red: 0.45, green: 0.75, blue: 1) : Color(red: 0, green: 0.32, blue: 0.75)
     )
     .navigationTitle("Conversation")
+    .conversationDetailChrome()
     .onDisappear { pending = nil }
     .toolbar {
       Button("Refresh", systemImage: "arrow.clockwise") { fetch(.around) }
@@ -132,5 +129,15 @@ struct ConversationView: View {
     } else {
       pending = PlayRequest(from: call)
     }
+  }
+}
+
+extension View {
+  func conversationDetailChrome() -> some View {
+    // Pushed detail uses Back. The floating tab bar can otherwise cover list text.
+    toolbar(.hidden, for: .tabBar)
+      .toolbarBackground(Color(uiColor: .systemBackground), for: .navigationBar)
+      .toolbarBackground(.visible, for: .navigationBar)
+      .navigationBarTitleDisplayMode(.inline)
   }
 }

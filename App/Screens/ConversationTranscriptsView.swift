@@ -42,6 +42,7 @@ struct ConversationTranscriptsView: View {
       }
     }
     .navigationTitle("Transcripts")
+    .conversationDetailChrome()
     .task(id: request) { await state.load { try await library.viewer.item(reception.id) } }
   }
 
