@@ -30,7 +30,20 @@
       let rows: [String]
       switch group {
       case "messages":
-        rows = [row("b", "Test handset", #""text_state":"absent","payload_state":"incomplete""#)]
+        if ProcessInfo.processInfo.arguments.contains("-fixture-message-continuation") {
+          switch value("after") {
+          case nil:
+            return """
+              {"items":[],"filter":\(json),"marker":"invented","after":"next-slice",
+               "complete":false,"loading":false,"indexing":false,"notes":[]}
+              """
+          case "next-slice":
+            rows = [row("b", "Second-page message", #""text_state":"absent""#)]
+          default: throw ViewerError.invalidRequest
+          }
+        } else {
+          rows = [row("b", "Test handset", #""text_state":"absent","payload_state":"incomplete""#)]
+        }
       case "pages":
         rows = [row("c", "Test address-only page", #""text_state":"absent""#)]
       case "reports":
