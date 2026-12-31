@@ -115,6 +115,18 @@ public struct Playback: Sendable {
     self.copy = copy
   }
 
+  /// Request only one non-empty page from a single-consumer playback feed.
+  public static func nextBatch(from updates: AsyncThrowingStream<[ItemRef], Error>) async throws
+    -> [ItemRef]?
+  {
+    for try await batch in updates {
+      try Task.checkCancellation()
+      if !batch.isEmpty { return batch }
+    }
+    try Task.checkCancellation()
+    return nil
+  }
+
   public func next(from index: Int, using viewer: Viewer) async throws -> Track? {
     try await track(from: index, using: viewer, backwards: false, fallback: false)
   }
@@ -140,13 +152,21 @@ public struct Playback: Sendable {
       } catch is CancellationError {
         throw CancellationError()
       } catch let error as ViewerError {
-        switch error {
-        case .offline, .http(401, _), .http(403, _), .http(429, _): throw error
-        default: failure = error
-        }
+        if error.endsPlayback { throw error }
+        failure = error
       }
     }
     if let failure { throw failure }
     return nil
+  }
+}
+
+extension ViewerError {
+  /// A viewer-wide failure must not make a growing queue request page after page.
+  public var endsPlayback: Bool {
+    switch self {
+    case .offline, .http(401, _), .http(403, _), .http(429, _): true
+    default: false
+    }
   }
 }
