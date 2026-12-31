@@ -1,0 +1,78 @@
+import AirsweeperKit
+import SwiftUI
+
+struct OrderedResults: View {
+  let query: Search
+  let scope: Scope
+  let groups: Binding<Bool>?
+  let applied: String
+  let clear: (() -> Void)?
+  let chips: [FilterChip]
+  let removeChip: ((FilterChip.ID) -> Void)?
+  let useSuggestedDates: ((Problem.Dates) -> Void)?
+  @AppStorage private var order: String
+  @AppStorage private var speech: Bool
+  @AppStorage private var includeShort: Bool
+  @Environment(\.dynamicTypeSize) private var size
+
+  init(
+    query: Search, scope: Scope, groups: Binding<Bool>?, applied: String,
+    clear: (() -> Void)?, chips: [FilterChip] = [], removeChip: ((FilterChip.ID) -> Void)? = nil,
+    useSuggestedDates: ((Problem.Dates) -> Void)? = nil
+  ) {
+    self.query = query
+    self.scope = scope
+    self.groups = groups
+    self.applied = applied
+    self.clear = clear
+    self.chips = chips
+    self.removeChip = removeChip
+    self.useSuggestedDates = useSuggestedDates
+    let key = "results.\(scope.rawValue)"
+    _order = AppStorage(wrappedValue: "", "\(key).order")
+    _speech = AppStorage(wrappedValue: false, "\(key).speech")
+    _includeShort = AppStorage(wrappedValue: false, "\(key).includeShort")
+  }
+
+  private var ordered: Search {
+    query.ordered(
+      ResultOrder(rawValue: order), scope: scope, speech: speech, includeShort: includeShort)
+  }
+
+  var body: some View {
+    VStack(spacing: 0) {
+      let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout()) : AnyLayout(HStackLayout())
+      layout {
+        Menu {
+          Picker("Order", selection: $order) {
+            Text("Viewer order").tag("")
+            ForEach(
+              ResultOrder.choices(in: scope == .conversations ? .conversations : .search),
+              id: \.self
+            ) { choice in
+              Text(choice.title).tag(choice.rawValue)
+            }
+          }
+          if scope != .everything {
+            Toggle("Include short and silent calls", isOn: $includeShort)
+          }
+        } label: {
+          Label(ordered.sort?.title ?? "Viewer order", systemImage: "arrow.up.arrow.down")
+        }
+        .accessibilityIdentifier("result-order")
+        if scope != .everything {
+          Toggle("With speech", isOn: $speech)
+            .toggleStyle(.button)
+            .accessibilityIdentifier("result-speech")
+        }
+      }
+      .buttonStyle(.bordered)
+      .padding(.vertical, 4)
+      SearchRows(
+        query: ordered, scope: scope, groups: groups, applied: applied, clear: clear, chips: chips,
+        removeChip: removeChip, useSuggestedDates: useSuggestedDates
+      )
+      .id([order, String(speech), String(includeShort)])
+    }
+  }
+}

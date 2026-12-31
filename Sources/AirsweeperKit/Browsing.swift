@@ -5,6 +5,7 @@ import Observation
 @MainActor @Observable public final class ReadState<Output: Sendable> {
   public private(set) var value: Output?
   public private(set) var error: ViewerError?
+  public private(set) var updateRequired: ViewerUpdateRequired?
   public private(set) var loading = false
   private var latest = UUID()
 
@@ -14,6 +15,7 @@ import Observation
     let request = UUID()
     latest = request
     error = nil
+    updateRequired = nil
     loading = true
     defer { if request == latest { loading = false } }
     do {
@@ -22,6 +24,7 @@ import Observation
     } catch is CancellationError {
     } catch {
       if request == latest && !Task.isCancelled {
+        updateRequired = error as? ViewerUpdateRequired
         self.error = error as? ViewerError ?? .unexpectedReply
       }
     }

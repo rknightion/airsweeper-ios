@@ -47,8 +47,25 @@ public struct Hit: Located, Decodable {
   public let checked: Check
   public let sound: Bool?
   public let text, receiver, frameType, textState, payloadState: String?
+  public let transcript: String?
   public let tags: [String]
   public let identities: [Identity]
+}
+
+extension Hit {
+  public var transcriptLabel: String {
+    if encrypted { return "Encrypted" }
+    switch transcript {
+    case "waiting": return "Waiting for transcription"
+    case "no_speech": return "No speech"
+    case "failed": return "Transcription failed"
+    case "not_allowed": return "Transcription not allowed"
+    case "done":
+      if let text, !text.isEmpty { return text }
+      return "Transcribed"
+    default: return text ?? "Transcript state unavailable"
+    }
+  }
 }
 
 /// A decoder can supply a scalar, a group of fields or a reason for withholding the value.
@@ -130,6 +147,7 @@ public struct ConversationCard: Located, Decodable {
   public let speakers: [Identity]
   public let to: Identity?
   public let firstWords: String?
+  public let transcribed: Int?
   public let members: [ItemRef]
   public let tags: [String]
   public let moreSpeakers: Int

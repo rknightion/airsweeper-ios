@@ -4,10 +4,27 @@ import SwiftUI
 struct Results: View {
   let calls: Bool
   @Environment(\.dynamicTypeSize) private var typeSize
-  @State private var groups = false
+  @State private var groups: Bool = {
+    #if DEBUG
+      return ViewerFixture.selected != nil
+        && ProcessInfo.processInfo.arguments.contains("-fixture-groups")
+    #else
+      return false
+    #endif
+  }()
   @State private var text = ""
   @State private var submitted = ""
-  @State private var filters = SearchOptions()
+  @State private var filters: SearchOptions = {
+    var draft = SearchOptions()
+    #if DEBUG
+      if ViewerFixture.selected != nil,
+        ProcessInfo.processInfo.arguments.contains("-invalid-search-draft")
+      {
+        draft.frequency = "invalid"
+      }
+    #endif
+    return draft
+  }()
   @State private var editing = false
   @State private var revision = UUID()
 
@@ -23,7 +40,7 @@ struct Results: View {
       Group {
         switch Result(catching: { try filters.search(submitted, scope: scope) }) {
         case .success(let query):
-          SearchRows(
+          OrderedResults(
             query: query, scope: scope, groups: calls ? $groups : nil,
             applied: filters.summary,
             clear: filters == SearchOptions()
@@ -43,11 +60,19 @@ struct Results: View {
               revision = UUID()
             }
           )
+          .id(scope)
           .id(revision)
         case .failure(let error):
-          ContentUnavailableView(
-            "Could not apply filters", systemImage: "exclamationmark.circle",
-            description: Text(filters.validation ?? error.localizedDescription))
+          ContentUnavailableView {
+            Label("Check your filters", systemImage: "exclamationmark.triangle")
+          } description: {
+            Text(filters.validation ?? error.localizedDescription)
+          } actions: {
+            Button("Reset invalid filters") {
+              filters = SearchOptions()
+              submit()
+            }
+          }
         }
       }
       .navigationTitle(calls ? "Calls" : "Search")
