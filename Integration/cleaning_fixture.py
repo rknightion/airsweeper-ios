@@ -1,14 +1,17 @@
 """Enable the real cleaned-copy HTTP route with an invented model and a local fixture program."""
 
 import hashlib
+import subprocess
 import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
+from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import patch
 
-from airsweeper import listen_enhance
+from airsweeper import listen_enhance, listen_search, listen_store
 from airsweeper.viewer import create_app
+from tests.viewer.data import AUDIO, Recording
 from tests.viewer.test_app import _serving, settings
 
 _CLEANER = """\
@@ -24,6 +27,34 @@ for source, target in json.load(sys.stdin):
     )
     Path(target).chmod(0o600)
 """
+
+
+def seed_cleanable_call(pg, folder: Path, audio: Path) -> None:
+    """Load the dedicated call required by CleanedCopyContract.swift."""
+    start = datetime(2025, 10, 25, 22, tzinfo=UTC)
+    call = Recording("cleaning-call", "EX-Cleaner", start, 451_237_500)
+    name = "ex-cleaning.mp3"
+    call.add("calls", "nfm", 15, seconds=3, status="audio", file=name)
+    store = folder / "cleaning-call.db"
+    with listen_store.run(store, {}) as (db, run):
+        listen_store.insert(db, run, AUDIO, call.rows, call.source)
+    listen_search.sync(pg, store)
+    # Cleaned copies are keyed by source bytes. Do not share the evening's hard-linked tone.
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-nostdin",
+            "-loglevel",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=733:duration=3",
+            audio / name,
+        ],
+        check=True,
+        timeout=30,
+    )
 
 
 @contextmanager
