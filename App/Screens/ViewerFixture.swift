@@ -10,7 +10,9 @@
     case light, dark, largest
 
     static var selected: Self? {
-      allCases.first { ProcessInfo.processInfo.arguments.contains("-fixture-\($0.rawValue)") }
+      // An explicit UI style takes precedence over the scheme's default -fixture-light.
+      let arguments = ProcessInfo.processInfo.arguments
+      return allCases.last { arguments.contains("-fixture-\($0.rawValue)") }
     }
 
     static let server = try! Server("https://fixture.invalid")

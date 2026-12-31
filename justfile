@@ -52,15 +52,35 @@ test-app:
     #!/usr/bin/env bash
     set -euo pipefail
     device=$(xcrun simctl list devices available -j | python3 -c '
-    import json, sys
+    import json, re, sys
     devices = json.load(sys.stdin)["devices"]
+    # Use a regular portrait phone, not the foldable simulator with an adaptive tab layout.
     print(next(d["udid"] for runtime in sorted(devices, reverse=True) if ".iOS-" in runtime
-               for d in devices[runtime] if d["name"].startswith("iPhone")))')
+               for d in devices[runtime] if re.fullmatch(r"iPhone [0-9]+( Pro)?", d["name"])))')
+    xcrun simctl bootstatus "$device" -b
     result=$(mktemp -d)/Tabs.xcresult
     # Match SwiftPM's single simulator slice. The generic build above still checks all architectures.
     xcodebuild test -project App/Airsweeper.xcodeproj -scheme Airsweeper -configuration Debug \
       -destination "platform=iOS Simulator,id=$device" -derivedDataPath .build/app ONLY_ACTIVE_ARCH=YES \
       -parallel-testing-enabled NO -resultBundlePath "$result" CODE_SIGNING_ALLOWED=NO || status=$?
-    xcrun xcresulttool export attachments --path "$result" --output-path .build/screenshots
-    if [[ ${status:-0} != 0 ]]; then exit "$status"; fi
-    test "$(find .build/screenshots -iname '*.png' | wc -l)" -ge 15
+    mkdir -p .build/screenshots
+    output=$(mktemp -d .build/screenshots/tabs.XXXXXX)
+    xcrun xcresulttool export attachments --path "$result" --output-path "$output"
+    # xcresulttool may use opaque filenames. Check the bytes of this run, not the suffix.
+    python3 - "$output" "${status:-0}" <<'PY'
+    from pathlib import Path
+    import sys
+    count = 0
+    for path in Path(sys.argv[1]).rglob('*'):
+        if path.is_file():
+            with path.open('rb') as stream:
+                if stream.read(8) == b'\x89PNG\r\n\x1a\n':
+                    count += 1
+                    if path.suffix.lower() != '.png':
+                        path.rename(path.with_name(path.name + '.png'))
+    print(f'Exported {count} PNG screenshots')
+    if int(sys.argv[2]):
+        sys.exit(int(sys.argv[2]))
+    if count < 15:
+        sys.exit('Expected five tabs in each of three styles')
+    PY
