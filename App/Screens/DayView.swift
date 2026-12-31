@@ -92,7 +92,7 @@ struct DayView: View {
         }
       }
     }
-    .navigationTitle("Day")
+    .navigationTitle(state.value?.page == nil ? "Day" : "Daily summary")
     .toolbar { Button("Refresh", systemImage: "arrow.clockwise") { work.send(()) } }
     .onAppear { visible = true }
     .onDisappear {
