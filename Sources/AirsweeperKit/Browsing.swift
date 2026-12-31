@@ -5,6 +5,7 @@ import Observation
 @MainActor @Observable public final class ReadState<Output: Sendable> {
   public private(set) var value: Output?
   public private(set) var error: ViewerError?
+  public private(set) var updateRequired: ViewerUpdateRequired?
   public private(set) var loading = false
   private var latest = UUID()
 
@@ -14,6 +15,7 @@ import Observation
     let request = UUID()
     latest = request
     error = nil
+    updateRequired = nil
     loading = true
     defer { if request == latest { loading = false } }
     do {
@@ -22,6 +24,7 @@ import Observation
     } catch is CancellationError {
     } catch {
       if request == latest && !Task.isCancelled {
+        updateRequired = error as? ViewerUpdateRequired
         self.error = error as? ViewerError ?? .unexpectedReply
       }
     }
@@ -39,7 +42,19 @@ public struct SearchOptions: Sendable, Equatable {
   public var identity = ""
   public var receiver = ""
   public var tag = ""
+  /// Legacy entry in whole Hz. The sheet uses the MHz fields instead.
   public var frequency = ""
+  public var frequencyMHz = ""
+  public var belowMHz = ""
+  public var minimumSeconds = ""
+  public var belowSeconds = ""
+  public var minimumSNR = ""
+  public var typeChoices: [FilterChoice] = []
+  public var receiverChoices: [FilterChoice] = []
+  public var tagChoices: [FilterChoice] = []
+  public var talkgroup, radio: FilterChoice?
+  public var status: DigitalCallStatus?
+  public var slot, colourCode: Int?
   public var audio = false
   public var favourite = false
   public var note = false
@@ -49,40 +64,14 @@ public struct SearchOptions: Sendable, Equatable {
 
   public init() {}
 
-  public var summary: String {
-    var labels: [String] = []
-    if let kind { labels.append(kind.rawValue.capitalized) }
-    if let checked { labels.append(checked == .none ? "No check" : "Check \(checked.rawValue)") }
-    if let encrypted { labels.append(encrypted ? "Encrypted" : "Clear") }
-    if let hz = Int(frequency) { labels.append(frequencyLabel(hz)) }
-    if !type.isEmpty { labels.append(type) }
-    if !identity.isEmpty { labels.append(identity) }
-    if !receiver.isEmpty { labels.append(receiver) }
-    if !tag.isEmpty { labels.append("Tag \(tag)") }
-    if audio { labels.append("Has audio") }
-    if favourite { labels.append("Viewer favourite") }
-    if note { labels.append("Has a note") }
-    if routine { labels.append("Including routine frames") }
-    if fuzzy { labels.append("Spelling variations") }
-    if let from { labels.append("From \(from.formatted())") }
-    if let to { labels.append("Before \(to.formatted())") }
-    return labels.joined(separator: " · ")
-  }
+  public var summary: String { chips.map(\.title).joined(separator: " · ") }
 
   public var validation: String? {
-    if let from, let to, from >= to { return "Choose an end after the start." }
-    if !frequency.isEmpty, !(0...9_999_999_999_999).contains(Int(frequency) ?? -1) {
-      return "Enter a whole frequency in Hz."
-    }
-    return nil
+    frequencyProblem ?? lengthProblem ?? strengthProblem ?? timeProblem ?? choiceProblem
   }
 
   public func search(_ text: String, scope: Scope) throws -> Search {
     guard validation == nil else { throw ViewerError.invalidRequest }
-    func trimmed(_ value: String) -> String? {
-      let clean = value.trimmingCharacters(in: .whitespacesAndNewlines)
-      return clean.isEmpty ? nil : clean
-    }
     var filter = Filter()
     if scope == .everything {
       filter.kinds = kind.map { [$0] }
@@ -91,11 +80,17 @@ public struct SearchOptions: Sendable, Equatable {
     } else {
       filter.kinds = [.call]
     }
-    filter.types = trimmed(type).map { [$0] }
-    filter.receivers = trimmed(receiver).map { [$0] }
-    filter.tags = trimmed(tag).map { [$0] }
-    filter.identities = trimmed(identity).map { [$0.contains("::") ? .id($0) : .value($0)] }
-    filter.frequencies = Int(frequency).map { [.exact(hz: $0)] }
+    if !selectedTypes.isEmpty { filter.types = selectedTypes.map(\.id) }
+    if !selectedReceivers.isEmpty { filter.receivers = selectedReceivers.map(\.id) }
+    if !selectedTags.isEmpty { filter.tags = selectedTags.map(\.id) }
+    var parties = [talkgroup, radio].compactMap { $0.map { Filter.Party.id($0.id) } }
+    let legacyIdentity = clean(identity)
+    if !legacyIdentity.isEmpty {
+      parties.append(legacyIdentity.contains("::") ? .id(legacyIdentity) : .value(legacyIdentity))
+    }
+    if !parties.isEmpty { filter.identities = parties }
+    if !digitalFields.isEmpty { filter.fields = digitalFields }
+    fillMeasurements(&filter)
     filter.encrypted = encrypted
     filter.from = from
     filter.to = to
@@ -104,7 +99,8 @@ public struct SearchOptions: Sendable, Equatable {
     if favourite { has.append(.favourite) }
     if note { has.append(.note) }
     if !has.isEmpty { filter.has = has }
-    return Search(text, filter: filter, mode: fuzzy ? .fuzzy : .exact)
+    return Search(
+      text, filter: filter, mode: fuzzy ? .fuzzy : .exact, zone: TimeZone.current.identifier)
   }
 }
 

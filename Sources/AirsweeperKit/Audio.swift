@@ -132,14 +132,17 @@ public struct Playback: Sendable {
   }
 
   /// A stale call must not end the queue. A disconnected viewer or cancellation does.
-  public func track(from index: Int, using viewer: Viewer, backwards: Bool, fallback: Bool)
-    async throws -> Track?
-  {
+  public func track(
+    from index: Int, using viewer: Viewer, backwards: Bool, fallback: Bool,
+    allowing: @Sendable (ItemRef) async -> Bool = { _ in true }
+  ) async throws -> Track? {
     var i = index
     var failure: Error?
     while items.indices.contains(i) {
       try Task.checkCancellation()
       defer { i += backwards ? -1 : 1 }
+      guard await allowing(items[i]) else { continue }
+      try Task.checkCancellation()
       do {
         let state = try await viewer.audioState(items[i])
         let alternate: AudioCopy = copy == .original ? .cleaned : .original
@@ -158,6 +161,19 @@ public struct Playback: Sendable {
     }
     if let failure { throw failure }
     return nil
+  }
+}
+
+extension OfflineFile {
+  public func track(index: Int) -> Playback.Track? {
+    guard let url, url.isFileURL else { return nil }
+    let original = AudioState.Copy(
+      state: "available", bytes: bytes, etag: nil, checked: nil, retry: nil, message: nil)
+    let absent = AudioState.Copy(
+      state: "missing", bytes: nil, etag: nil, checked: nil, retry: nil, message: nil)
+    return Playback.Track(
+      id: id, url: url, index: index, copy: .original,
+      state: AudioState(original: original, cleaned: absent))
   }
 }
 

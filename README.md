@@ -12,7 +12,7 @@ Airsweeper is a small iPhone client for the viewer on your home network. Filter 
 4. Submit a search or open Calls. Open a call with available sound and tap **Play call**. Leave the screen, lock the phone and check pause and resume. The Lock Screen should show a generic title. Stop or finish the call and check that other audio can resume.
 5. Tap **Save** on an item. Relaunch with Wi-Fi off. Saved should still show the type and time saved. Reconnect to open the item. Swipe to remove a link even if the item is gone.
 
-Use a trusted network. There is no login. Prefer HTTPS. For local HTTP try an unqualified name or a name ending in `.local`. The app declares local network access and leaves general transport security enabled. A numeric address may need a specific transport security exception. Keep deployment settings and received data out of Git.
+Use a trusted network. If the viewer requires an access token, enter it separately from the root address. Prefer HTTPS. HTTP sends data and tokens in plain text. For local HTTP try an unqualified name or a name ending in `.local`. The app declares local network access and leaves general transport security enabled. A numeric address may need a specific transport security exception. Keep deployment settings and received data out of Git.
 
 ## Find and listen
 
@@ -26,7 +26,7 @@ In **Calls**, choose individual calls or conversations. Open a conversation to s
 
 ## Code and tests
 
-`Sources/AirsweeperKit` uses Foundation and Observation with no external package dependencies. `App` owns SwiftUI, preferences and the single background player. The app uses the read paths only. Links are scoped to the server. The app saves the address, key, recording, type and save time in preferences. It does not archive messages, transcripts or audio.
+`Sources/AirsweeperKit` uses Foundation and Observation with no external package dependencies. `App` owns SwiftUI, preferences and the single background player. Saved server addresses and optional tokens stay in the passcode-protected keychain on this phone, outside backups. Removing the phone passcode removes these connections. Preferences store each link’s key, recording, type and save time under a separate identifier for each server. It does not archive messages, transcripts or audio.
 
 From the repository root with Swift 6.4 and just installed, run the following.
 

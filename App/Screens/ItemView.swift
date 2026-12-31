@@ -13,11 +13,20 @@ struct ItemView: View {
       if let item = detail.value {
         Section {
           if item.moved { Text("The viewer updated this item.") }
+          if item.unconfirmed == true { Label("Unconfirmed", systemImage: "questionmark.circle") }
+          if item.partialDecode != nil {
+            Label(
+              "Partly decoded. The fields are unverified.", systemImage: "exclamationmark.triangle")
+          }
           if item.encrypted { Label(item.reason ?? "Encrypted", systemImage: "lock") }
           if item.kind == .call {
             if !item.encrypted { AudioOptions(id: item.id).id(item.id) }
+            if let call = OfflineCall(item: item) {
+              DownloadLink(title: "Download call", request: .calls([call]))
+            }
             NavigationLink("Conversation") { ConversationView(id: item.id) }
           }
+          WebViewerButton(link: library.viewer.server.webItem(item.id, kind: item.kind))
           let saved = library.saved.contains { $0.id == id || $0.id == item.id }
           Button(
             saved ? "Remove from Saved" : "Save", systemImage: saved ? "bookmark.fill" : "bookmark"
