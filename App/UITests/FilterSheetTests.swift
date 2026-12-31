@@ -50,16 +50,20 @@ final class FilterSheetTests: XCTestCase {
     }
     search.tap()
     search.typeText("suggest time\n")
+    let all = app.descendants(matching: .any)
+    let reason = all.matching(
+      NSPredicate(format: "label CONTAINS %@", "Choose a recording day first.")
+    ).firstMatch
     let offer = app.buttons["Use suggested dates"]
-    guard offer.waitForExistence(timeout: 15) else {
-      XCTFail("The refused search did not offer the viewer's dates")
+    guard app.revealResult(reason), app.revealResult(offer) else {
+      XCTFail("The refused search did not show the viewer's reason and offer its dates")
       return
     }
     offer.tap()
-    let row = app.descendants(matching: .any).matching(
+    let row = all.matching(
       NSPredicate(format: "label CONTAINS %@", "Suggested day match")
     ).firstMatch
-    XCTAssertTrue(row.waitForExistence(timeout: 15))
+    XCTAssertTrue(app.revealResult(row))
     XCTAssertFalse(offer.exists)
   }
 
@@ -92,16 +96,21 @@ final class FilterSheetTests: XCTestCase {
     app.buttons["Apply"].tap()
     let first = app.buttons["Remove Type: Example digital"]
     let second = app.buttons["Remove Type: Demo tone"]
-    guard first.waitForExistence(timeout: 15), second.waitForExistence(timeout: 15) else {
+    guard app.revealResult(first), app.revealResult(second),
+      app.revealResult(first, towardsTop: true)
+    else {
       XCTFail("Each selected signal type should have a separate removal chip")
       return
     }
     capture(app, "\(style)-filter-chips")
     first.tap()
     XCTAssertTrue(first.waitForNonExistence(timeout: 10))
-    XCTAssertTrue(second.exists)
-    app.buttons["Clear all filters"].tap()
+    XCTAssertTrue(app.revealResult(second))
+    let clear = app.buttons["Clear all filters"]
+    guard app.revealResult(clear) else { return XCTFail("Missing Clear all filters after removal") }
+    clear.tap()
     XCTAssertTrue(second.waitForNonExistence(timeout: 10))
+    XCTAssertEqual(app.buttons["Filters"].value as? String, "None")
   }
 
   @MainActor private func capture(_ app: XCUIApplication, _ name: String) {
