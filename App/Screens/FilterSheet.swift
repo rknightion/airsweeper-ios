@@ -15,6 +15,7 @@ struct FilterSheet: View {
   @State private var searchChoices = ReadState<SearchFilterChoices>()
   @State private var callChoices = ReadState<CallFilterChoices>()
   @State private var tags = ReadState<[FilterChoice]>()
+  @State private var choicePage: ChoicePage?
   @State private var wantsLatest = false
   @State private var latestProblem: String?
 
@@ -30,6 +31,14 @@ struct FilterSheet: View {
     }
   }
 
+  private enum ChoicePage: String, CaseIterable {
+    case types = "Signal types"
+    case receivers = "Receivers"
+    case tags = "Tags"
+    case talkgroup = "Talkgroup"
+    case radio = "Radio"
+  }
+
   var body: some View {
     NavigationStack {
       VStack(spacing: 0) {
@@ -38,6 +47,9 @@ struct FilterSheet: View {
       }
       .navigationTitle("Filters")
       .navigationBarTitleDisplayMode(.inline)
+      .navigationDestination(item: $choicePage) { page in
+        choicePicker(page)
+      }
       .task {
         await searchChoices.load { try await library.viewer.searchFilterChoices() }
         if searchChoices.error != nil {
@@ -223,13 +235,9 @@ struct FilterSheet: View {
 
   private var choices: some View {
     Section {
-      choiceLink("Signal types", options: types, selected: $draft.typeChoices, legacy: $draft.type)
-      choiceLink(
-        "Receivers", options: searchChoices.value?.receivers.map(\.choice) ?? [],
-        selected: $draft.receiverChoices, legacy: $draft.receiver)
-      choiceLink("Tags", options: tags.value ?? [], selected: $draft.tagChoices, legacy: $draft.tag)
-      identityLink("Talkgroup", kind: .talkgroup, selected: $draft.talkgroup)
-      identityLink("Radio", kind: .radio, selected: $draft.radio)
+      ForEach(ChoicePage.allCases, id: \.self) { page in
+        choiceRow(page)
+      }
       field("Other radio or group identity", text: $draft.identity, focus: .identity)
       if let problem = draft.choiceProblem { Text(problem) }
       if searchChoices.error != nil || tags.error != nil {
@@ -240,10 +248,38 @@ struct FilterSheet: View {
     }
   }
 
-  private func choiceLink(
-    _ title: String, options: [FilterChoice], selected: Binding<[FilterChoice]>,
-    legacy: Binding<String>
-  ) -> some View {
+  private enum ChoiceSource {
+    case list([FilterChoice], Binding<[FilterChoice]>)
+    case identity(CallIdentityKind, Binding<FilterChoice?>)
+
+    var summary: String {
+      switch self {
+      case .list(_, let selection): selection.wrappedValue.map(\.title).joined(separator: ", ")
+      case .identity(_, let selection): selection.wrappedValue?.title ?? ""
+      }
+    }
+  }
+
+  private func choiceSource(_ page: ChoicePage) -> ChoiceSource {
+    switch page {
+    case .types:
+      return choiceList(types, selected: $draft.typeChoices, legacy: $draft.type)
+    case .receivers:
+      return choiceList(
+        searchChoices.value?.receivers.map(\.choice) ?? [], selected: $draft.receiverChoices,
+        legacy: $draft.receiver)
+    case .tags:
+      return choiceList(tags.value ?? [], selected: $draft.tagChoices, legacy: $draft.tag)
+    case .talkgroup:
+      return .identity(.talkgroup, $draft.talkgroup)
+    case .radio:
+      return .identity(.radio, $draft.radio)
+    }
+  }
+
+  private func choiceList(
+    _ options: [FilterChoice], selected: Binding<[FilterChoice]>, legacy: Binding<String>
+  ) -> ChoiceSource {
     let selection = Binding(
       get: {
         let saved = legacy.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -256,35 +292,42 @@ struct FilterSheet: View {
         legacy.wrappedValue = ""
         selected.wrappedValue = $0
       })
-    return choiceRow(title, value: selection.wrappedValue.map(\.title).joined(separator: ", ")) {
-      TypePicker(title: title, options: options, selection: selection, manual: true)
-    }
+    return .list(options, selection)
   }
 
-  private func identityLink(
-    _ title: String, kind: CallIdentityKind, selected: Binding<FilterChoice?>
-  )
-    -> some View
-  {
-    choiceRow(title, value: selected.wrappedValue?.title ?? "") {
+  @ViewBuilder private func choicePicker(_ page: ChoicePage) -> some View {
+    switch choiceSource(page) {
+    case .list(let options, let selection):
+      TypePicker(title: page.rawValue, options: options, selection: selection, manual: true)
+    case .identity(let kind, let selection):
       IdentityPicker(
-        title: title, kind: kind, initial: callChoices.value, selected: selected)
+        title: page.rawValue, kind: kind, initial: callChoices.value, selected: selection)
     }
   }
 
-  private func choiceRow<Destination: View>(
-    _ title: String, value: String, @ViewBuilder destination: () -> Destination
-  ) -> some View {
-    NavigationLink {
-      destination()
+  private func choiceRow(_ page: ChoicePage) -> some View {
+    let title = page.rawValue
+    let value = choiceSource(page).summary
+    // Keep the accessibility identity and hit area on the control that opens the picker.
+    return Button {
+      choicePage = page
     } label: {
-      VStack(alignment: .leading, spacing: 4) {
-        Text(title).font(.body)
-        if !value.isEmpty { Text(value).font(.subheadline) }
+      HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: 4) {
+          Text(title).font(.body)
+          if !value.isEmpty { Text(value).font(.subheadline) }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        Spacer(minLength: 0)
+        Image(systemName: "chevron.forward")
+          .font(.footnote.weight(.semibold))
+          .accessibilityHidden(true)
       }
-      .fixedSize(horizontal: false, vertical: true)
       .foregroundStyle(Color.primary)
+      .frame(minHeight: 44)
+      .contentShape(Rectangle())
     }
+    .buttonStyle(.plain)
     .accessibilityLabel(Text(title))
     .accessibilityValue(Text(value.isEmpty ? "None selected" : value))
     .accessibilityIdentifier("filter-choices-\(title)")
