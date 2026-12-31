@@ -47,6 +47,10 @@ def run(folder: Path, dsn: str) -> None:
             for group in migrate.SCHEMAS:
                 migrate.apply(pg, group)
             migrate._let_read(pg, servers.READER)
+            if os.environ.get("AIRSWEEPER_ORDER_CONTRACT") == "1":
+                import order_fixture
+
+                order_fixture.seed(pg)
         audio = folder / "audio"
         audio.mkdir()
         # A generated tone with a real MP3 header exercises the same file route as the player.
