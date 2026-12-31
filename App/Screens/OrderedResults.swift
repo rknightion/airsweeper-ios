@@ -66,8 +66,12 @@ struct OrderControls: View {
           Toggle("Include short and silent calls", isOn: $includeShort)
         }
       } label: {
-        Label(
-          ResultOrder(rawValue: order)?.title ?? "Viewer order", systemImage: "arrow.up.arrow.down")
+        HStack(spacing: 6) {
+          Image(systemName: "arrow.up.arrow.down")
+          Text(ResultOrder(rawValue: order)?.title ?? "Viewer order")
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(2)
+        }
       }
       .accessibilityIdentifier("result-order")
       if scope != .everything {
