@@ -24,38 +24,48 @@ extension Server {
     return webResults(query, scope: .conversations, anchor: anchor)
   }
 
-  public func webSearch(_ query: Search, scope: Scope, sort: String? = nil) -> ViewerWebLink? {
-    // Ordered-search clients put their order on the page request, not the query filter.
-    let order = sort ?? (try? query.page(nil)["sort"]) ?? nil
-    return webResults(query, scope: scope, sort: order)
+  public func webSearch(_ query: Search, scope: Scope) -> ViewerWebLink? {
+    webResults(query, scope: scope)
   }
 
   private func webResults(
-    _ query: Search, scope: Scope, sort: String? = nil, anchor: ItemRef? = nil
+    _ query: Search, scope: Scope, anchor: ItemRef? = nil
   ) -> ViewerWebLink? {
     let calls = scope != .everything
-    let screen = calls ? "calls" : "search"
+    // An anchored conversation uses chronological turns, not the order of the result list.
+    let order = anchor == nil && query.sort != .newest ? query.sort : nil
+    // The browser order control does not display Shortest even on viewers whose API accepts it.
+    let searchOrder =
+      switch order {
+      case .oldest, .longest, .strongest, .frequency: true
+      default: false
+      }
+    // Only the browser Search route applies sort. Individual calls use the same Search API.
+    let sortedCalls = scope == .calls && searchOrder
+    let screen = calls && !sortedCalls ? "calls" : "search"
     var route: [(String, String)] = []
-    if scope == .calls { route.append(("tab", "calls")) }
+    if scope == .calls && !sortedCalls { route.append(("tab", "calls")) }
     if let anchor { route += [("item", anchor.key), ("rec", anchor.recording)] }
     guard let filters = BrowserSearch.filters(query, calls: calls) else {
+      // Keep the chosen list, not a mixed Search, when its filters cannot be translated.
+      if sortedCalls { return webLink("calls", [("tab", "calls")], handoff: .withoutSearch) }
       return webLink(screen, route, handoff: .withoutSearch)
     }
 
+    var address = filters + route
+    if sortedCalls { address.append(("kind", "call")) }
     // The web Calls list otherwise defaults to visible calls. The app's unconstrained list
     // includes short and quiet calls. The panel, unlike the list, needs no such restriction.
-    let privateSearch = !filters.isEmpty
-    var address = filters + route
     if calls && anchor == nil && !filters.contains(where: { $0.0 == "call_visibility" }) {
       address.append(("call_visibility", "all"))
     }
-    if let sort, sort != "newest" {
-      guard BrowserSearch.supports(sort: sort, calls: calls) else {
+    if let order {
+      guard scope != .conversations && searchOrder else {
         return webLink(screen, address, handoff: .withoutOrder)
       }
-      address.append(("sort", sort))
+      address.append(("sort", order.rawValue))
     }
-    return webLink(screen, address, handoff: privateSearch ? .confirmSearch : .direct)
+    return webLink(screen, address, handoff: filters.isEmpty ? .direct : .confirmSearch)
   }
 
   private func webLink(
@@ -85,11 +95,6 @@ private enum BrowserSearch {
   private static let ranges = [
     "snr_db": "snr", "level_db": "level", "width_hz": "width", "seconds": "length",
   ]
-
-  static func supports(sort: String, calls: Bool) -> Bool {
-    // The current web Calls screen does not pass a sort to its result reader.
-    return !calls && ["oldest", "longest", "strongest", "frequency"].contains(sort)
-  }
 
   static func filters(_ query: Search, calls: Bool) -> [(String, String)]? {
     guard let parameters = try? query.parameters(), let json = parameters["filter"] ?? nil,
@@ -161,6 +166,23 @@ private enum BrowserSearch {
           case .string(let word) = fields["text"], !word.isEmpty
         else { return nil }
         return (place, word)
+      }
+    case ("fields", .array(let items)):
+      return mapped(items) { fields in
+        // These are the structured call controls. The viewer matches the string and number forms
+        // of slot and colour equally; do not forward arbitrary decoder fields as URL keys.
+        guard fields.count == 2, case .string(let name) = fields["name"],
+          let value = fields["value"]
+        else { return nil }
+        switch (name, value) {
+        case ("status", .string(let status)) where DigitalCallStatus(rawValue: status) != nil:
+          return ("field.status", status)
+        case ("slot", .integer(let slot)) where (1...2).contains(slot):
+          return ("field.slot", String(slot))
+        case ("colour", .integer(let colour)) where (0...15).contains(colour):
+          return ("field.colour", String(colour))
+        default: return nil
+        }
       }
     case ("frequencies", .array(let items)):
       return mapped(items) { fields in

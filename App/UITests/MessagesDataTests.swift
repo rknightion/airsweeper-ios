@@ -6,6 +6,33 @@ final class MessagesDataTests: XCTestCase {
   @MainActor func testMessagesDark() { visit("dark") }
   @MainActor func testMessagesLargestText() { visit("largest") }
 
+  @MainActor func testGroupedSearchWarnsBeforeOpeningBrowser() {
+    let app = XCUIApplication()
+    app.launchArguments = [
+      "-fixture-light", "-fixture-groups", "-AppleLanguages", "(en)", "-AppleLocale", "en_GB",
+      "-results.conversations.order", "most_calls", "-results.conversations.speech", "YES",
+    ]
+    app.launch()
+    defer { app.terminate() }
+
+    let calls = app.buttons["Calls"].firstMatch
+    guard calls.waitForExistence(timeout: 30) else { return XCTFail("Calls tab is missing") }
+    calls.tap()
+    let link = app.buttons["open-in-web-viewer"].firstMatch
+    guard link.waitForExistence(timeout: 15) && link.isHittable else {
+      return XCTFail("No web handoff for the loaded conversation list")
+    }
+    link.tap()
+    let alert = app.alerts["Open in web viewer?"]
+    guard alert.waitForExistence(timeout: 5) else { return XCTFail("No confirmation") }
+    let warning = alert.staticTexts.matching(
+      NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "default order", "history"))
+    XCTAssertTrue(warning.firstMatch.exists)
+    alert.buttons["Cancel"].tap()
+    XCTAssertTrue(alert.waitForNonExistence(timeout: 5))
+    XCTAssertTrue(link.isHittable)
+  }
+
   @MainActor private func visit(_ style: String) {
     let app = XCUIApplication()
     app.launchArguments = [
@@ -31,7 +58,7 @@ final class MessagesDataTests: XCTestCase {
       XCTAssertNoThrow(try app.performAccessibilityAudit())
       message.tap()
       XCTAssertTrue(app.navigationBars["Test handset"].waitForExistence(timeout: 10))
-      XCTAssertTrue(reveal(app.buttons["Open in web viewer"], in: app))
+      XCTAssertTrue(reveal(app.buttons["open-in-web-viewer"], in: app))
       app.navigationBars["Test handset"].buttons.firstMatch.tap()
     }
 

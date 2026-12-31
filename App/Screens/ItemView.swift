@@ -26,6 +26,7 @@ struct ItemView: View {
             }
             NavigationLink("Conversation") { ConversationView(id: item.id) }
           }
+          WebViewerButton(link: library.viewer.server.webItem(item.id, kind: item.kind))
           let saved = library.saved.contains { $0.id == id || $0.id == item.id }
           Button(
             saved ? "Remove from Saved" : "Save", systemImage: saved ? "bookmark.fill" : "bookmark"

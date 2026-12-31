@@ -5,6 +5,7 @@ struct WebViewerButton: View {
   let link: ViewerWebLink?
   @Environment(\.openURL) private var openURL
   @State private var confirming = false
+  @State private var pending: ViewerWebLink?
 
   var body: some View {
     if let link {
@@ -12,15 +13,18 @@ struct WebViewerButton: View {
         if link.handoff == .direct {
           openURL(link.url)
         } else {
+          pending = link
           confirming = true
         }
       }
-      .alert("Open in web viewer?", isPresented: $confirming) {
+      .accessibilityIdentifier("open-in-web-viewer")
+      .alert("Open in web viewer?", isPresented: $confirming, presenting: pending) { link in
         Button(link.handoff == .withoutSearch ? "Open without this search" : "Open search") {
+          pending = nil
           openURL(link.url)
         }
-        Button("Cancel", role: .cancel) {}
-      } message: {
+        Button("Cancel", role: .cancel) { pending = nil }
+      } message: { link in
         switch link.handoff {
         case .withoutSearch:
           Text(

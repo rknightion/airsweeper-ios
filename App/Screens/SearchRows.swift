@@ -73,6 +73,10 @@ struct SearchRows: View {
           if page.indexing { Text("The viewer is still indexing. Refresh for the latest results.") }
           ForEach(page.notes.indices, id: \.self) { index in Text(page.notes[index]) }
           ListListeningControls(page: page, unheardOnly: $unheardOnly)
+          if unheardOnly {
+            Text("Turn off Unheard only to open these results in the web viewer.")
+              .font(.footnote).foregroundStyle(.secondary)
+          }
           let first = DownloadRequest.firstCalls(rows)
           if !first.isEmpty {
             DownloadLink(
@@ -139,6 +143,10 @@ struct SearchRows: View {
       if active { await work.refresh(refreshInPlace()) }
     }
     .toolbar {
+      if let page = state.page, !unheardOnly {
+        WebViewerButton(link: library.viewer.server.webSearch(page.query, scope: page.scope))
+          .labelStyle(.iconOnly)
+      }
       if state.continuing {
         Button("Stop", systemImage: "stop.circle") {
           state.stop()

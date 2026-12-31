@@ -74,6 +74,10 @@ struct ConversationView: View {
     .conversationDetailChrome()
     .onDisappear { pending = nil }
     .toolbar {
+      WebViewerButton(
+        link: library.viewer.server.webConversation(state.value?.focus ?? id, query: query)
+      )
+      .labelStyle(.iconOnly)
       Button("Refresh", systemImage: "arrow.clockwise") { fetch(.around) }
     }
     .task(id: request) {
