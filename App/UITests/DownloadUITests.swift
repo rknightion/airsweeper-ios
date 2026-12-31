@@ -47,9 +47,10 @@ final class DownloadUITests: XCTestCase {
     app.buttons["Downloads"].tap()
     XCTAssertTrue(app.buttons["Play all offline"].waitForExistence(timeout: 10))
     app.buttons["Play all offline"].tap()
-    XCTAssertTrue(app.buttons["Next call"].waitForExistence(timeout: 10))
-    app.buttons["Next call"].tap()
-    XCTAssertTrue(app.buttons["Next call"].waitForNonExistence(timeout: 10))
+    let next = app.buttons["player.mini.next"]
+    XCTAssertTrue(next.waitForExistence(timeout: 10))
+    next.tap()
+    XCTAssertTrue(next.waitForNonExistence(timeout: 10))
   }
 
   @MainActor func testOfflineLight() { exercise("light") }
@@ -78,8 +79,9 @@ final class DownloadUITests: XCTestCase {
       NSPredicate(format: "label CONTAINS %@", "Example audio")
     )
     .firstMatch
-    if !label.waitForExistence(timeout: 3) || !label.isHittable { app.swipeUp() }
-    XCTAssertTrue(label.waitForExistence(timeout: 10))
+    XCTAssertTrue(app.staticTexts["1 ready offline. 0 unavailable."].waitForExistence(timeout: 10))
+    for _ in 0..<5 where !label.isHittable { app.swipeUp() }
+    XCTAssertTrue(label.isHittable)
     let image = XCTAttachment(
       data: app.screenshot().pngRepresentation, uniformTypeIdentifier: UTType.png.identifier)
     image.name = "\(style)-Downloads.png"

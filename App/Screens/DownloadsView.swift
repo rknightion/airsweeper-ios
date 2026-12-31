@@ -54,10 +54,12 @@ struct DownloadLink: View {
   }
 
   var body: some View {
-    NavigationLink(title) {
+    NavigationLink {
       DownloadsView(store: library.downloads, request: selection) {
         player.startOffline($0, history: library.listening)
       }
+    } label: {
+      Text(title).fixedSize(horizontal: false, vertical: true)
     }
   }
 }
@@ -131,8 +133,13 @@ struct DownloadsView: View {
         if ready.count > 1 {
           Button("Play all offline", systemImage: "play.fill") { play(ready) }
         }
-        Button("Remove all downloads and Day summary", role: .destructive) { confirm = true }
-          .disabled(job != nil)
+        Button {
+          confirm = true
+        } label: {
+          Text("Remove all downloads and Day summary")
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .disabled(job != nil)
       }
       ForEach(files) { file in
         Section {
@@ -155,7 +162,10 @@ struct DownloadsView: View {
       }
       OfflineSummary(store: store).id(revision)
     }
+    .modifier(EditControlTint())
+    .multilineTextAlignment(.leading)
     .navigationTitle("Downloads")
+    .navigationBarTitleDisplayMode(.inline)
     .task { await refresh() }
     .onDisappear { job?.cancel() }
     .confirmationDialog("Remove this server’s offline files?", isPresented: $confirm) {

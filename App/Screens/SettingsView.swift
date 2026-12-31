@@ -160,6 +160,10 @@ struct SettingsView: View {
       Text(
         "Select a saved server and choose Check and save to switch. Addresses and tokens stay in this phone’s keychain. Removing the phone passcode removes these connections."
       )
+      Text("Offline storage").font(.headline).accessibilityAddTraits(.isHeader)
+      Text(
+        "This phone keeps the last Day summary for each server. It saves audio and call details only when you request a download. These files stay out of backups. Switching servers keeps them separate. To remove them, open Saved → Downloads or forget the server."
+      )
     }
   }
 
