@@ -7,6 +7,9 @@ struct SearchRows: View {
   var groups: Binding<Bool>? = nil
   var applied = ""
   var clear: (() -> Void)? = nil
+  var chips: [FilterChip] = []
+  var removeChip: ((FilterChip.ID) -> Void)? = nil
+  var useSuggestedDates: ((Problem.Dates) -> Void)? = nil
   @Environment(Library.self) private var library
   @State private var state = ReadState<ResultsList>()
   @State private var request = UUID()
@@ -23,9 +26,13 @@ struct SearchRows: View {
         }.pickerStyle(.menu)
       }
       if let clear {
-        Section {
-          Text(applied)
-          Button("Clear filters", systemImage: "xmark.circle", action: clear)
+        if let removeChip, !chips.isEmpty {
+          FilterChipBar(chips: chips, remove: removeChip, clear: clear)
+        } else {
+          Section {
+            Text(applied)
+            Button("Clear filters", systemImage: "xmark.circle", action: clear)
+          }
         }
       }
       if let page = state.value {
@@ -72,6 +79,9 @@ struct SearchRows: View {
         } else {
           fetch(more)
         }
+      }
+      if let useSuggestedDates {
+        FilterDateSuggestion(error: state.error, apply: useSuggestedDates)
       }
     }
     .task(id: request) {

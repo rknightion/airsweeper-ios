@@ -21,7 +21,8 @@ struct Results: View {
   var body: some View {
     NavigationStack {
       Group {
-        if let query = try? filters.search(submitted, scope: scope) {
+        switch Result(catching: { try filters.search(submitted, scope: scope) }) {
+        case .success(let query):
           SearchRows(
             query: query, scope: scope, groups: calls ? $groups : nil,
             applied: filters.summary,
@@ -30,9 +31,23 @@ struct Results: View {
               : {
                 filters = SearchOptions()
                 submit()
-              }
+              },
+            chips: filters.chips,
+            removeChip: {
+              filters.removeChip($0)
+              submit()
+            },
+            useSuggestedDates: {
+              filters.useSuggestedDates($0)
+              // Retry the query the viewer refused, not any unsubmitted text in the field.
+              revision = UUID()
+            }
           )
           .id(revision)
+        case .failure(let error):
+          ContentUnavailableView(
+            "Could not apply filters", systemImage: "exclamationmark.circle",
+            description: Text(filters.validation ?? error.localizedDescription))
         }
       }
       .navigationTitle(calls ? "Calls" : "Search")
