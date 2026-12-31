@@ -5,6 +5,7 @@ struct ConversationLineView: View {
   let line: ConversationLine
   let selected: Bool
   let playing: Bool
+  let heard: Bool
   let playFromHere: (() -> Void)?
 
   var body: some View {
@@ -16,6 +17,10 @@ struct ConversationLineView: View {
       } label: {
         VStack(alignment: .leading, spacing: 5) {
           if playing { Label("Now playing", systemImage: "waveform") }
+          if heard {
+            Label("Heard", systemImage: "ear.badge.checkmark")
+              .font(.caption).foregroundStyle(.secondary)
+          }
           if selected { Label("Selected call", systemImage: "scope") }
           Text(call.speaker?.display ?? "Speaker unknown").font(.headline)
           if let to = call.to { Text("To \(to.display)") }

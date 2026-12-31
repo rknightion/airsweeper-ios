@@ -12,15 +12,26 @@ import Observation
     let item: AVPlayerItem
     var observation: NSKeyValueObservation?
     var failure: NSObjectProtocol?
+    var end: NSObjectProtocol?
+    private let history: ListeningHistory?
+    private var recorded = false
 
-    init(_ track: Playback.Track, url: URL) {
+    init(_ track: Playback.Track, url: URL, history: ListeningHistory?) {
       self.track = track
+      self.history = history
       item = AVPlayerItem(url: url)
       item.audioTimePitchAlgorithm = .timeDomain
     }
 
+    func recordPlayback() {
+      guard !recorded else { return }
+      recorded = true
+      history?.mark(track.id)
+    }
+
     isolated deinit {
       if let failure { NotificationCenter.default.removeObserver(failure) }
+      if let end { NotificationCenter.default.removeObserver(end) }
     }
   }
 
@@ -38,6 +49,10 @@ import Observation
   private var slots: [Slot] = []
   private var playlist: Playback?
   private var viewer: Viewer?
+  private var history: ListeningHistory?
+  private var channel: (@MainActor @Sendable (ItemRef) -> Int?)?
+  private var resolvedChannel: Int?
+  private var honoursChannelSkips = false
   private var transport = Transport()
   private var seekOnReady: Double = 0
   private var exhausted = false
@@ -64,6 +79,11 @@ import Observation
   var canAdvance: Bool { index + 1 < total && !exhausted }
   var copy: AudioCopy { slots.first?.track.copy ?? .original }
   var audioState: AudioState? { slots.first?.track.state }
+  var canSkipChannel: Bool { history != nil && currentChannel != nil }
+  private var currentChannel: Int? {
+    guard let current, let hz = channel?(current) ?? resolvedChannel, hz > 0 else { return nil }
+    return hz
+  }
   #if DEBUG
     var queuedItems: [AVPlayerItem] { player.items() }
   #endif
@@ -93,16 +113,28 @@ import Observation
   /// Supply ordered batches on demand. Only Stop or a replacement queue cancels the feed.
   func start(
     _ list: Playback, using viewer: Viewer, at position: Int = 0,
-    updates: AsyncThrowingStream<[ItemRef], Error>? = nil
+    updates: AsyncThrowingStream<[ItemRef], Error>? = nil, history: ListeningHistory? = nil,
+    channel: (@MainActor @Sendable (ItemRef) -> Int?)? = nil
   ) {
     stop()
     error = nil
-    guard list.items.indices.contains(position) else { return }
+    let fromFeed = list.items.isEmpty && position == 0 && updates != nil
+    guard list.items.indices.contains(position) || fromFeed else { return }
     self.viewer = viewer
     self.updates = updates
+    self.history = history?.server == viewer.server ? history : nil
+    self.channel = channel
+    honoursChannelSkips = updates != nil || list.items.count > 1
     playlist = list
     transport.play()
-    load(position)
+    if fromFeed { requestTail() } else { load(position) }
+  }
+
+  func skipChannel() {
+    guard let history, let currentChannel else { return }
+    history.skip(currentChannel)
+    // Discard the buffered slot as it may be tuned to the same channel.
+    if honoursChannelSkips { load(index + 1) } else { stop() }
   }
 
   func previous() {
@@ -134,22 +166,26 @@ import Observation
 
   private func prepare(_ position: Int, backwards: Bool = false) {
     guard let viewer, let playlist else { return }
+    let eligibility = PlaybackEligibility(
+      viewer: viewer, history: honoursChannelSkips ? history : nil, channel: channel)
     preparation = Task { [weak self] in
       do {
         let track = try await playlist.track(
-          from: position, using: viewer, backwards: backwards, fallback: true)
+          from: position, using: viewer, backwards: backwards, fallback: true,
+          allowing: { await eligibility.allows($0) })
         try Task.checkCancellation()
         guard let self else { return }
         self.preparation = nil
         guard let track else {
-          self.noTrack(in: playlist, backwards: backwards)
+          self.noTrack(
+            in: playlist, backwards: backwards, unavailable: eligibility.attemptedPlayback)
           return
         }
         var url = track.url
         #if DEBUG
           if ViewerFixture.selected != nil { url = try PlayerFixture.audio() }
         #endif
-        self.enqueue(Slot(track, url: url))
+        self.enqueue(Slot(track, url: url, history: self.history))
       } catch {
         guard let self, !Task.isCancelled else { return }
         self.preparation = nil
@@ -162,12 +198,12 @@ import Observation
     }
   }
 
-  private func noTrack(in snapshot: Playback, backwards: Bool) {
+  private func noTrack(in snapshot: Playback, backwards: Bool, unavailable: Bool = true) {
     guard !backwards else {
-      finishQueue(failed: true)
+      finishQueue(failed: unavailable)
       return
     }
-    skipped = true
+    skipped = skipped || unavailable
     // A page may have arrived while a previous/next request checked an older snapshot.
     if total > snapshot.items.count { prepare(snapshot.items.count) } else { requestTail() }
   }
@@ -176,7 +212,7 @@ import Observation
   /// withdraw demand, but must not cancel an in-flight read and lose its page.
   private func requestTail() {
     guard let updates else {
-      if skipped || tailFailed { finishQueue(failed: true) }
+      if skipped || tailFailed || slots.isEmpty { finishQueue(failed: skipped || tailFailed) }
       return
     }
     awaitingTail = true
@@ -200,7 +236,7 @@ import Observation
     awaitingTail = false
     guard let batch, let playlist else {
       updates = nil
-      if needed { finishQueue(failed: skipped || tailFailed) }
+      if needed { finishQueue(failed: skipped || tailFailed || total == 0) }
       return
     }
     let first = total
@@ -238,6 +274,11 @@ import Observation
       Task { @MainActor in
         if let slot { self?.failed(slot) }
       }
+    }
+    slot.end = NotificationCenter.default.addObserver(
+      forName: AVPlayerItem.didPlayToEndTimeNotification, object: slot.item, queue: .main
+    ) { [weak slot] _ in
+      MainActor.assumeIsolated { slot?.recordPlayback() }
     }
     slots.append(slot)
     player.insert(slot.item, after: player.items().last)
@@ -280,12 +321,14 @@ import Observation
     duration = 0
     skipped = false
     transcript = nil
+    resolvedChannel = nil
     details?.cancel()
     if let viewer {
       details = Task { [weak self] in
         guard let detail = try? await viewer.item(track.id), !Task.isCancelled,
           !detail.encrypted, detail.id == track.id
         else { return }
+        self?.resolvedChannel = detail.callFrequency
         self?.transcript =
           detail.transcripts.first { $0.segments?.isEmpty == false } ?? detail.transcripts.first
       }
@@ -298,6 +341,9 @@ import Observation
   private func updateTime() {
     guard let item = player.currentItem, slots.first?.item === item else { return }
     waiting = player.timeControlStatus == .waitingToPlayAtSpecifiedRate
+    if player.timeControlStatus == .playing && item.currentTime().seconds > 0 {
+      slots.first?.recordPlayback()
+    }
     let end = item.duration.seconds
     guard end.isFinite, end > 0 else { return }
     let changed = duration != end
@@ -353,6 +399,7 @@ import Observation
     details?.cancel()
     details = nil
     transcript = nil
+    resolvedChannel = nil
     current = nil
     skipped = false
     exhausted = false
@@ -372,6 +419,9 @@ import Observation
     clearQueue()
     playlist = nil
     viewer = nil
+    history = nil
+    channel = nil
+    honoursChannelSkips = false
     publish()
     try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
   }

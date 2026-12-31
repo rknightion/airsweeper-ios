@@ -13,6 +13,7 @@ struct SearchRows: View {
   @State private var completed: UUID?
   @State private var more = false
   @State private var arrivals: AirsweeperKit.Count?
+  @State private var unheardOnly = false
 
   var body: some View {
     List {
@@ -36,16 +37,21 @@ struct SearchRows: View {
         }
         if page.indexing { Text("The viewer is still indexing. Refresh for the latest results.") }
         ForEach(page.notes.indices, id: \.self) { index in Text(page.notes[index]) }
-        ForEach(page.rows) { row in
+        ListListeningControls(page: page, unheardOnly: $unheardOnly)
+        let rows = page.listeningRows(unheardOnly: unheardOnly, heard: library.listening.heard)
+        if unheardOnly && rows.isEmpty && !page.rows.isEmpty && page.after == nil {
+          Text("No unheard calls in these results.")
+        }
+        ForEach(rows) { row in
           switch row {
           case .item(let hit):
             NavigationLink {
               ItemView(id: hit.id)
             } label: {
-              HitLabel(hit: hit)
+              ListeningHitLabel(hit: hit)
             }
             .swipeActions(edge: .leading, allowsFullSwipe: false) {
-              if hit.kind == .call && hit.sound == true && !hit.encrypted { PlayButton(id: hit.id) }
+              if hit.canQueue { PlayButton(id: hit.id, channel: hit.freqHz) }
             }
           case .group(let group):
             NavigationLink {
