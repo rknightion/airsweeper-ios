@@ -33,6 +33,9 @@ struct Results: View {
               }
           )
           .id(revision)
+          .toolbar {
+            ToolbarItem(placement: .topBarTrailing) { FilteredPositionMapLink(query: query) }
+          }
         }
       }
       .navigationTitle(calls ? "Calls" : "Search")
