@@ -7,6 +7,10 @@ struct SearchRows: View {
   var groups: Binding<Bool>? = nil
   var applied = ""
   var clear: (() -> Void)? = nil
+  var controls: OrderControls? = nil
+  var chips: [FilterChip] = []
+  var removeChip: ((FilterChip.ID) -> Void)? = nil
+  var useSuggestedDates: ((Problem.Dates) -> Void)? = nil
   @Environment(Library.self) private var library
   @Environment(ViewerNotices.self) private var notices: ViewerNotices?
   @Environment(\.scenePhase) private var phase
@@ -16,6 +20,7 @@ struct SearchRows: View {
   @State private var positions: [ItemRef: CGRect] = [:]
   @State private var viewport = CGRect.zero
   @State private var alignment = UnitPoint.center
+  @State private var unheardOnly = false
 
   private var active: Bool { visible && phase == .active }
 
@@ -42,6 +47,7 @@ struct SearchRows: View {
       snapshot: snapshot, revision: notices?.revision ?? 0, connected: notices?.connected == true)
     ScrollViewReader { proxy in
       List {
+        if let controls { controls }
         if let groups {
           Picker("Show", selection: groups) {
             Text("Calls").tag(false)
@@ -49,9 +55,13 @@ struct SearchRows: View {
           }.pickerStyle(.menu)
         }
         if let clear {
-          Section {
-            Text(applied)
-            Button("Clear filters", systemImage: "xmark.circle", action: clear)
+          if let removeChip, !chips.isEmpty {
+            FilterChipBar(chips: chips, remove: removeChip, clear: clear)
+          } else {
+            Section {
+              Text(applied)
+              Button("Clear filters", systemImage: "xmark.circle", action: clear)
+            }
           }
         }
         if let page = state.page {
@@ -60,11 +70,25 @@ struct SearchRows: View {
               work.send(.refresh(nil, keepPosition: false))
             }
           }
-          total(page).foregroundStyle(.primary)
+          let rows = page.listeningRows(unheardOnly: unheardOnly, heard: library.listening.heard)
+          total(page, shown: rows.count).font(.footnote).foregroundStyle(.primary)
             .accessibilityIdentifier("results-count")
           if page.indexing { Text("The viewer is still indexing. Refresh for the latest results.") }
           ForEach(page.notes.indices, id: \.self) { index in Text(page.notes[index]) }
-          ForEach(page.rows) { row in
+          ListListeningControls(page: page, unheardOnly: $unheardOnly)
+          let first = DownloadRequest.firstCalls(rows)
+          if !first.isEmpty {
+            DownloadLink(
+              title: first.count == 1
+                ? "Download first call" : "Download first \(first.count) calls",
+              request: .calls(first))
+          }
+          if unheardOnly && rows.isEmpty && !page.rows.isEmpty && page.after == nil
+            && !page.indexing
+          {
+            Text("No unheard calls in these results.")
+          }
+          ForEach(rows) { row in
             result(row, query: page.query)
               .id(row.id)
               .onGeometryChange(for: CGRect.self) { geometry in
@@ -74,14 +98,19 @@ struct SearchRows: View {
               }
               .onDisappear { positions[row.id] = nil }
           }
-          more(page)
+          if state.updateRequired == nil { more(page) }
         }
         if state.loading {
           ProgressView(state.continuing ? "Looking for more matches" : "Loading")
+        } else if let update = state.updateRequired {
+          Label(update.localizedDescription, systemImage: "exclamationmark.triangle")
         } else if let error = state.error {
           Label(error.localizedDescription, systemImage: "exclamationmark.triangle")
           Button("Try again") {
             work.send(state.needsRestart ? refreshInPlace() : state.action)
+          }
+          if let useSuggestedDates {
+            FilterDateSuggestion(error: error, apply: useSuggestedDates)
           }
         }
       }
@@ -147,10 +176,10 @@ struct SearchRows: View {
       NavigationLink {
         ItemView(id: hit.id)
       } label: {
-        HitLabel(hit: hit)
+        ListeningHitLabel(hit: hit)
       }
       .swipeActions(edge: .leading, allowsFullSwipe: false) {
-        if hit.kind == .call && hit.sound == true && !hit.encrypted { PlayButton(id: hit.id) }
+        if hit.canQueue { PlayButton(id: hit.id, channel: hit.freqHz) }
       }
     case .group(let group):
       NavigationLink {
@@ -161,29 +190,32 @@ struct SearchRows: View {
     }
   }
 
-  private func total(_ page: ResultsList) -> Text {
-    let shown = page.rows.count
+  private func total(_ page: ResultsList, shown: Int) -> Text {
+    if unheardOnly { return Text("\(shown) unheard calls loaded") }
+    func matches(_ number: Int) -> String {
+      number == 1 ? "1 match" : "\(number.formatted()) matches"
+    }
     // Keep a single list row when the text changes from a provisional total to an exact one.
     switch state.count?.state {
     case "exact":
-      return Text("\(state.count?.count ?? shown) matches")
+      return Text(matches(state.count?.count ?? shown))
     case "at least":
-      return Text("At least \(max(state.count?.count ?? 0, shown)) matches")
+      return Text("At least \(matches(max(state.count?.count ?? 0, shown)))")
     case "working" where state.counting:
       return Text("Counting matches · \(max(state.count?.count ?? 0, shown)) so far")
     case "working":
-      return Text("At least \(max(state.count?.count ?? 0, shown)) matches · count incomplete")
+      return Text("At least \(matches(max(state.count?.count ?? 0, shown))) · count incomplete")
     case "stale":
-      return Text("\(state.count?.count ?? shown) matches · count out of date")
+      return Text("\(matches(state.count?.count ?? shown)) · count out of date")
     default:
       if state.counting { return Text("Counting matches · \(shown) loaded") }
-      if page.after == nil && !page.indexing { return Text("\(shown) matches") }
-      return Text("\(shown) matches loaded")
+      if page.after == nil && !page.indexing { return Text(matches(shown)) }
+      return Text("\(matches(shown)) loaded")
     }
   }
 
   @ViewBuilder private func more(_ page: ResultsList) -> some View {
-    if let cursor = page.after, state.error == nil {
+    if let cursor = page.after, state.error == nil, state.updateRequired == nil {
       if let edge = page.searchedBackTo {
         Text("Searched back to \(edge.formatted())").foregroundStyle(.secondary)
       }

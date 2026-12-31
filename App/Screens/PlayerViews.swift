@@ -128,6 +128,17 @@ private struct FullPlayer: View {
             .accessibilityIdentifier("player.full.next")
         }
         options
+        if player.canSkipChannel {
+          Button {
+            player.skipChannel()
+          } label: {
+            Label("Skip this channel for 15 minutes", systemImage: "speaker.slash")
+              .foregroundStyle(.primary)
+              .frame(minHeight: 44)
+              .contentShape(Rectangle())
+          }
+          .accessibilityIdentifier("skip-channel")
+        }
         Divider()
         TranscriptPlayer()
       }

@@ -46,9 +46,27 @@ public struct Hit: Located, Decodable {
   public let encrypted: Bool
   public let checked: Check
   public let sound: Bool?
+  public let unconfirmed: Bool?
   public let text, receiver, frameType, textState, payloadState: String?
+  public let transcript: String?
   public let tags: [String]
   public let identities: [Identity]
+}
+
+extension Hit {
+  public var transcriptLabel: String {
+    if encrypted { return "Encrypted" }
+    switch transcript {
+    case "waiting": return "Waiting for transcription"
+    case "no_speech": return "No speech"
+    case "failed": return "Transcription failed"
+    case "not_allowed": return "Transcription not allowed"
+    case "done":
+      if let text, !text.isEmpty { return text }
+      return "Transcribed"
+    default: return text ?? "Transcript state unavailable"
+    }
+  }
 }
 
 /// A decoder can supply a scalar, a group of fields or a reason for withholding the value.
@@ -60,9 +78,18 @@ public struct Part: Decodable, Sendable {
   public let parts: [Part]?
 }
 
+/// Present only when the viewer marked the decoded fields as unverified.
+public struct PartialDecode: Decodable, Sendable {
+  public let reason: String
+  public let corrected: Int?
+  public let fields: [String]?
+}
+
 public struct Item: Located, Decodable {
   public let key, recording, type: String
   public let moved, encrypted: Bool
+  public let unconfirmed: Bool?
+  public let partialDecode: PartialDecode?
   public let reason: String?
   public let kind: Kind
   public let texts: [TextPart]
@@ -125,11 +152,14 @@ public struct ConversationCard: Located, Decodable {
   public let key, recording, title, type: String
   public let start: Date
   public let seconds: Double
+  /// Total matching call duration used for ranking, not the conversation's elapsed span.
+  public let matchingSeconds: Double?
   public let calls, matching, freqHz: Int
   public let encrypted, someEncrypted, sound: Bool
   public let speakers: [Identity]
   public let to: Identity?
   public let firstWords: String?
+  public let transcribed: Int?
   public let members: [ItemRef]
   public let tags: [String]
   public let moreSpeakers: Int

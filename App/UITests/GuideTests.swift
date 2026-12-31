@@ -16,7 +16,7 @@ final class GuideTests: XCTestCase {
 
     let result = app.descendants(matching: .any)
       .matching(NSPredicate(format: "label CONTAINS %@", "Guide example item")).firstMatch
-    guard result.waitForExistence(timeout: 30) else {
+    guard app.buttons["Saved"].waitForExistence(timeout: 30), app.revealResult(result) else {
       capture(app, "\(style)-guide-search-failure")
       XCTFail("Missing the guide fixture search result")
       return
