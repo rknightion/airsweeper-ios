@@ -18,6 +18,13 @@ struct DayView: View {
     let request = active ? work.id : nil
     List {
       ReadStatus(state: state) { work.send(()) }
+      if state.error != nil {
+        if state.value?.page == nil {
+          OfflineSummary(store: library.downloads)
+        } else {
+          Text("Old Day summary. Counts may have changed.")
+        }
+      }
       if let day = state.value {
         Section {
           DatePicker(
@@ -103,7 +110,11 @@ struct DayView: View {
     .task(id: request) {
       await work.perform(request) { _ in
         await state.load {
-          try await library.viewer.day(date: date, words: submitted.isEmpty ? nil : submitted)
+          let day = try await library.viewer.day(
+            date: date, words: submitted.isEmpty ? nil : submitted)
+          try Task.checkCancellation()
+          try? await library.downloads.remember(day, using: library.viewer)
+          return day
         }
       }
     }

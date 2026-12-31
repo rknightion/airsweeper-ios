@@ -6,6 +6,9 @@ import SwiftUI
 @MainActor @Observable final class Library {
   let viewer: Viewer
   let listening: ListeningHistory
+  let downloads: OfflineStore
+  let downloadViewer: Viewer
+  let profileID: UUID?
   private let key: String
   private(set) var saved: [Bookmark] {
     didSet {
@@ -21,17 +24,25 @@ import SwiftUI
   }
 
   init(server: Server) {
-    viewer = Self.viewer(for: server)
-    key =
-      Connections.shared.profiles.saved.first { $0.address == server.url.absoluteString }?
-      .bookmarkKey ?? "saved." + UUID().uuidString
+    let active = Self.viewer(for: server)
+    viewer = active
+    let current = Connections.shared.profiles.current
+    let profile = current?.address == server.url.absoluteString ? current : nil
+    profileID = profile?.id
+    key = profile?.bookmarkKey ?? "saved." + UUID().uuidString
     #if DEBUG
       if ViewerFixture.selected != nil {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        let fixture = DownloadFixture.viewer
+        downloadViewer = fixture
+        downloads = OfflineStore(directory: folder, server: fixture.server)
         listening = ListeningHistory(server: server, persistent: false)
         saved = []
         return
       }
     #endif
+    downloadViewer = active
+    downloads = ProfileDownloads.shared.store(for: server, profile: profile?.id ?? UUID())
     listening = ListeningHistory(server: server)
     let data = UserDefaults.standard.data(forKey: key) ?? Data()
     saved = (try? JSONDecoder().decode([Bookmark].self, from: data)) ?? []

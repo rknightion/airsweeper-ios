@@ -108,6 +108,21 @@ private func client() throws -> Viewer {
   await #expect(throws: ViewerError.rangeNotSatisfiable(size: full.size)) {
     try await viewer.audio(call.id, range: .from(full.size))
   }
+
+  let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  defer { try? FileManager.default.removeItem(at: directory) }
+  let store = OfflineStore(
+    directory: directory, server: viewer.server, chunk: max(1, full.size / 2))
+  let savedCall = try #require(OfflineCall(item: try await viewer.item(call.id)))
+  try await store.download(savedCall, using: viewer)
+  let saved = try #require(try await store.files().first)
+  let local = try #require(saved.track(index: 0)?.url)
+  #expect(local.isFileURL)
+  #expect(try Data(contentsOf: local) == full.data)
+  #expect(saved.call.time != "Time unknown" && saved.call.frequency != "Frequency unknown")
+  #expect(saved.call.length != "Length unknown")
+  try await store.removeAll()
+  #expect(!FileManager.default.fileExists(atPath: local.path))
 }
 
 @Test func readings() async throws {

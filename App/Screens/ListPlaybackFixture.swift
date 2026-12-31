@@ -37,9 +37,10 @@
            "transcript":"done","text":"\(titles[index]) example"}
           """
         }
+        let offlineList = ProcessInfo.processInfo.arguments.contains("-fixture-offline-list")
         json = """
           {"items":[\(rows.joined(separator: ","))],"marker":"start","filter":\(filter),
-           "sort":"\(order)","after":\(after == nil ? #""second""# : "null"),
+           "sort":"\(order)","after":\(after == nil && !offlineList ? #""second""# : "null"),
            "complete":true,"loading":false,"indexing":false,"notes":[]}
           """
       case "/api/v1/search/arrivals": json = #"{"count":0,"state":"exact"}"#

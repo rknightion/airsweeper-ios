@@ -5,6 +5,8 @@ struct SettingsView: View {
   @Binding var address: String
   @Environment(\.dynamicTypeSize) private var typeSize
   private let connections = Connections.shared
+  @Environment(Library.self) private var library: Library?
+  @State private var removing = false
   @State private var draft = ""
   @State private var token = ""
   @State private var removeToken = false
@@ -62,7 +64,7 @@ struct SettingsView: View {
         }
       }
     }
-    .disabled(checking)
+    .disabled(checking || removing)
     .navigationTitle("Server")
     .navigationBarTitleDisplayMode(.inline)
     .onAppear { choose(address) }
@@ -73,12 +75,12 @@ struct SettingsView: View {
     }
     .task(id: checking) { if checking { await check() } }
     .alert(
-      "Forget server and remove its saved links?",
+      "Forget server and remove its saved links, downloads and Day summary?",
       isPresented: Binding(
         get: { forgetting != nil }, set: { if !$0 { forgetting = nil } }
       ), presenting: forgetting
     ) { profile in
-      Button("Forget", role: .destructive) { forget(profile) }
+      Button("Forget", role: .destructive) { Task { await forget(profile) } }
       Button("Cancel", role: .cancel) {}
     }
   }
@@ -158,6 +160,10 @@ struct SettingsView: View {
       Text(
         "Select a saved server and choose Check and save to switch. Addresses and tokens stay in this phone’s keychain. Removing the phone passcode removes these connections."
       )
+      Text("Offline storage").font(.headline).accessibilityAddTraits(.isHeader)
+      Text(
+        "This phone keeps the last Day summary for each server. It saves audio and call details only when you request a download. These files stay out of backups. Switching servers keeps them separate. To remove them, open Saved → Downloads or forget the server."
+      )
     }
   }
 
@@ -168,7 +174,28 @@ struct SettingsView: View {
     message = nil
   }
 
-  private func forget(_ profile: Profiles.Profile) {
+  private func forget(_ profile: Profiles.Profile) async {
+    guard !removing else { return }
+    removing = true
+    defer { removing = false }
+    let revision = connections.revision
+    guard let server = try? Server(profile.address) else { return }
+    let store: OfflineStore
+    if let library, library.profileID == profile.id, library.viewer.server == server {
+      store = library.downloads
+    } else {
+      store = ProfileDownloads.shared.store(for: server, profile: profile.id)
+    }
+    do {
+      try await store.removeAll(retiring: true)
+    } catch {
+      message = "Could not remove offline files. Pause downloads and try again."
+      return
+    }
+    guard revision == connections.revision else {
+      await store.restoreWrites()
+      return
+    }
     var next = connections.profiles
     next.saved.removeAll { $0.id == profile.id }
     if next.active == profile.id { next.active = nil }
@@ -176,7 +203,10 @@ struct SettingsView: View {
       try connections.apply(next)
       UserDefaults.standard.removeObject(forKey: profile.bookmarkKey)
       choose("")
-    } catch { message = error.localizedDescription }
+    } catch {
+      await store.restoreWrites()
+      message = error.localizedDescription
+    }
   }
 
   private func check() async {
