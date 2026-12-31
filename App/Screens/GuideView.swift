@@ -2,7 +2,7 @@ import AirsweeperKit
 import SwiftUI
 
 struct GuideView: View {
-  let type: String
+  let id: String
   @Environment(Library.self) private var library
   @State private var guide = ReadState<Catalogue.Entry>()
   @State private var request = UUID()
@@ -22,6 +22,6 @@ struct GuideView: View {
       }
     }
     .navigationTitle("Catalogue")
-    .task(id: request) { await guide.load { try await library.viewer.entry("type:" + type) } }
+    .task(id: request) { await guide.load { try await library.viewer.entry(id) } }
   }
 }

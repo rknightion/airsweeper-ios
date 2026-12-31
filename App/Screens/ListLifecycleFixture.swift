@@ -50,7 +50,8 @@
         }
       case let path where scenario == "position" && path.hasPrefix("/api/v1/items/"):
         reply = """
-          {"key":"\(url.lastPathComponent)","recording":"\(Self.recording)","type":"Example detail",
+          {"several":false,"key":"\(url.lastPathComponent)","recording":"\(Self.recording)",
+           "type":"Example detail",
            "moved":false,"encrypted":false,"kind":"signal","texts":[],"transcripts":[],
            "identities":[],"heard":[],"call":[],"readings":[],"signal":[],"fields":[],"source":[],
            "corrections":[],"position":[],"setup":[],"runs":[],"copies":[],
