@@ -148,6 +148,8 @@ final class ListLifecycleUITests: XCTestCase {
       attachment.lifetime = .keepAlways
       add(attachment)
       XCTAssertTrue(appeared, "\(tab): \(text)")
+      XCTAssertTrue(
+        app.navigationBars[tab].firstMatch.exists, "\(style): Expected the \(tab) screen")
       if style == "light" { XCTAssertNoThrow(try app.performAccessibilityAudit(), tab) }
     }
   }
