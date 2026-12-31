@@ -67,29 +67,21 @@ struct NameSuggestionsView: View {
       ReportHeading(title: proposal.name.map { "Suggested: \($0)" } ?? "Name withheld")
       Text(proposal.source)
       if !proposal.canAccept { Text("Background only. Cannot be used as a name.") }
-      DisclosureGroup {
+      DisclosureGroup("Evidence") {
         reasons("For", proposal.for)
         reasons("Against", proposal.against)
-      } label: {
-        Text("Evidence").font(.body).fixedSize(horizontal: false, vertical: true)
       }
       if writable {
         if proposal.canAccept {
-          Button {
-            decide(proposal, .accept)
-          } label: {
-            Text("Accept name").font(.body).fixedSize(horizontal: false, vertical: true)
-          }
-          .accessibilityLabel(proposal.name.map { "Accept name: \($0)" } ?? "Accept name")
+          Button("Accept name") { decide(proposal, .accept) }
+            .accessibilityLabel(proposal.name.map { "Accept name: \($0)" } ?? "Accept name")
+            .disabled(deciding || !current || state.loading)
+        }
+        Button("Refuse suggestion", role: .destructive) { refusing = proposal }
+          .accessibilityLabel(
+            proposal.name.map { "Refuse suggestion: \($0)" } ?? "Refuse suggestion"
+          )
           .disabled(deciding || !current || state.loading)
-        }
-        Button(role: .destructive) {
-          refusing = proposal
-        } label: {
-          Text("Refuse suggestion").font(.body).fixedSize(horizontal: false, vertical: true)
-        }
-        .accessibilityLabel(proposal.name.map { "Refuse suggestion: \($0)" } ?? "Refuse suggestion")
-        .disabled(deciding || !current || state.loading)
       }
     }
   }

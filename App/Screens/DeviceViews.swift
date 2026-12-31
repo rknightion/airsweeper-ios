@@ -67,13 +67,12 @@ struct DeviceListView: View {
   }
 
   private func summary(_ row: Devices.Device) -> some View {
-    VStack(alignment: .leading) {
-      Text(row.device.display).font(.headline)
-      Text("\(row.receptions) receptions · \(row.readings) readings")
-      Text("Last heard \(row.lastHeard.t.formatted())")
-    }
-    .fixedSize(horizontal: false, vertical: true)
-    .accessibilityElement(children: .combine)
+    Text(
+      """
+      \(row.device.display)
+      \(row.receptions) receptions · \(row.readings) readings
+      Last heard \(row.lastHeard.t.formatted())
+      """)
   }
 
   private func fetch(append: Bool) {
@@ -140,12 +139,7 @@ struct DeviceReportView: View {
           NavigationLink {
             ItemView(id: row.id)
           } label: {
-            VStack(alignment: .leading) {
-              Text(row.t.formatted()).font(.body)
-              Text(reading(row)).font(.body.weight(.medium))
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            .accessibilityElement(children: .combine)
+            Text("\(row.t.formatted())\n\(reading(row))")
           }
         }
       } header: {

@@ -19,12 +19,10 @@ struct EntityHours: View {
       .accessibilityElement(children: .contain)
       .accessibilityLabel("Hourly activity chart")
     }
-    DisclosureGroup {
+    DisclosureGroup("Hourly counts") {
       ForEach(hours.indices, id: \.self) { hour in
         ReportFact(label: "\(hour):00 UTC", value: hours[hour].formatted())
       }
-    } label: {
-      Text("Hourly counts").font(.body).fixedSize(horizontal: false, vertical: true)
     }
   }
 }
@@ -65,8 +63,7 @@ struct DeviceSeriesChart: View {
         .accessibilityLabel("\(series.name) reading ranges chart")
       }
       Text("Ranges show the lowest and highest readings in each interval, not continuous coverage.")
-        .font(.body).fixedSize(horizontal: false, vertical: true)
-      DisclosureGroup {
+      DisclosureGroup("Reading ranges") {
         ForEach(buckets.indices, id: \.self) { index in
           let bucket = buckets[index]
           ReportFact(
@@ -74,8 +71,6 @@ struct DeviceSeriesChart: View {
             value: "\(measured(bucket.min)) to \(measured(bucket.max)) · \(bucket.samples) readings"
           )
         }
-      } label: {
-        Text("Reading ranges").font(.body).fixedSize(horizontal: false, vertical: true)
       }
     } else if let first = segments.first?.first, let last = segments.last?.last,
       let low = series.points.map(\.value).min(), let high = series.points.map(\.value).max()
@@ -112,8 +107,7 @@ struct DeviceSeriesChart: View {
         .accessibilityLabel("\(series.name) readings chart")
       }
       Text("Lines stop at gaps in recordings or readings.")
-        .font(.body).fixedSize(horizontal: false, vertical: true)
-      DisclosureGroup {
+      DisclosureGroup("Reading values") {
         ForEach(segments.indices, id: \.self) { index in
           if index > 0 { ReportHeading(title: "Gap in readings") }
           let segment = segments[index]
@@ -122,8 +116,6 @@ struct DeviceSeriesChart: View {
             ReportFact(label: point.t.formatted(), value: measured(point.value))
           }
         }
-      } label: {
-        Text("Reading values").font(.body).fixedSize(horizontal: false, vertical: true)
       }
     } else {
       Text("No measured values to plot.")
@@ -151,7 +143,7 @@ struct DeviceSeriesChart: View {
   }
 }
 
-/// Native text outside the plot can wrap and scale. Swift Charts still exposes its marks.
+/// Give the chart's two scales a native list row with the full width for wrapping.
 private struct ReportPlot<Plot: View>: View {
   let start: String
   let end: String
@@ -160,24 +152,9 @@ private struct ReportPlot<Plot: View>: View {
   @ScaledMetric(relativeTo: .caption) private var height = 140.0
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 8) {
-      Text(scale).fixedSize(horizontal: false, vertical: true)
-      plot.frame(height: min(height, 230))
-        .padding(.horizontal, 5)
-      ViewThatFits(in: .horizontal) {
-        HStack(spacing: 10) {
-          Text(start).fixedSize()
-          Spacer(minLength: 0)
-          Text(end).fixedSize()
-        }
-        VStack(alignment: .leading) {
-          Text("From \(start)")
-          Text("To \(end)")
-        }.fixedSize(horizontal: false, vertical: true)
-      }
-    }
-    .font(.caption)
-    .foregroundStyle(.primary)
+    Text("\(scale)\nFrom \(start) to \(end)")
+    plot.frame(height: min(height, 230))
+      .padding(.horizontal, 5)
   }
 }
 

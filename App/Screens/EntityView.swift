@@ -32,13 +32,8 @@ struct EntityLink: View {
   }
 
   private var label: some View {
-    VStack(alignment: .leading, spacing: 4) {
-      Text(title).font(.body.weight(.medium))
-      if let subtitle { Text(subtitle).font(.body) }
-    }
-    .foregroundStyle(.primary)
-    .fixedSize(horizontal: false, vertical: true)
-    .accessibilityElement(children: .combine)
+    Text(subtitle.map { "\(title)\n\($0)" } ?? title)
+      .foregroundStyle(.primary)
   }
 }
 
@@ -65,10 +60,8 @@ struct EntityView: View {
         } header: {
           ReportHeading(title: "Activity by hour (UTC)")
         }
-        NavigationLink {
+        NavigationLink("Name suggestions") {
           NameSuggestionsView(subject: id) { request = UUID() }
-        } label: {
-          Text("Name suggestions").font(.body).fixedSize(horizontal: false, vertical: true)
         }
       }
     }
@@ -96,10 +89,8 @@ struct EntityView: View {
         ReportFact(label: kind.kind.capitalized, value: kind.events.formatted())
       }
       if let query = report.callSearch {
-        NavigationLink {
+        NavigationLink("All calls") {
           SearchRows(query: query, scope: .calls).navigationTitle("All calls").reportChrome()
-        } label: {
-          Text("All calls").font(.body).fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityIdentifier("entity-all-calls")
       }
