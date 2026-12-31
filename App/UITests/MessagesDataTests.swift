@@ -6,6 +6,25 @@ final class MessagesDataTests: XCTestCase {
   @MainActor func testMessagesDark() { visit("dark") }
   @MainActor func testMessagesLargestText() { visit("largest") }
 
+  @MainActor func testAutomaticallyContinuesAfterEmptyPage() {
+    let app = XCUIApplication()
+    app.launchArguments = ["-fixture-light", "-fixture-messages", "-fixture-message-continuation"]
+    app.launch()
+    defer { app.terminate() }
+
+    let day = app.buttons["Day"]
+    guard day.waitForExistence(timeout: 30) else { return XCTFail("Day tab is missing") }
+    day.tap()
+    let entry = app.descendants(matching: .any)["day-messages-and-data"].firstMatch
+    guard reveal(entry, in: app) else { return XCTFail("Day has no Messages and data entry") }
+    entry.tap()
+    XCTAssertTrue(app.navigationBars["Messages and data"].waitForExistence(timeout: 10))
+    XCTAssertTrue(
+      labelled("Second-page message", in: app).waitForExistence(timeout: 15),
+      "Messages did not continue past the empty first page")
+    XCTAssertFalse(app.staticTexts["No messages on this day."].exists)
+  }
+
   @MainActor func testGroupedSearchWarnsBeforeOpeningBrowser() {
     let app = XCUIApplication()
     app.launchArguments = [
