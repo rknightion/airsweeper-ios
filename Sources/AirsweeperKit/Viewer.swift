@@ -79,6 +79,7 @@ public struct Problem: Decodable, Sendable, Equatable {
 public enum ViewerError: LocalizedError, Sendable, Equatable {
   case invalidServer, invalidRequest, unexpectedReply, offline, timedOut, writeUnconfirmed
   case network(URLError.Code)
+  case invalidToken
   case http(Int, Problem?)
   case rangeNotSatisfiable(size: Int?)
   case several([ItemRef])
@@ -95,7 +96,11 @@ public enum ViewerError: LocalizedError, Sendable, Equatable {
       "Cannot reach the viewer. Check your Wi-Fi, local network permission and server address."
     case .timedOut: "The viewer took too long. Try again or narrow the search."
     case .writeUnconfirmed: "The change may have been saved. Check the history before trying again."
+    case .invalidToken: "Enter the access token without spaces or line breaks."
+    case .network(.appTransportSecurityRequiresSecureConnection):
+      "The phone blocked this plain HTTP address. Use the viewer’s HTTPS address instead."
     case .network(let code): URLError(code).localizedDescription
+    case .http(401, _): "Check the access token for this viewer in Server settings."
     case .http(let status, let problem): problem?.message ?? "Viewer returned HTTP \(status)."
     case .rangeNotSatisfiable: "That part of the audio no longer exists. Check the size again."
     case .conversationChanged: "The viewer regrouped these calls. Reload the conversation."
@@ -115,28 +120,62 @@ private final class NoRedirects: NSObject, URLSessionTaskDelegate {
   }
 }
 
+/// The lock serialises closing and taking a reference for a new request.
+private final class Connection: @unchecked Sendable {
+  private let lock = NSLock()
+  private var session: URLSession?
+
+  init() {
+    let configuration = URLSessionConfiguration.ephemeral
+    configuration.timeoutIntervalForResource = 120
+    configuration.urlCache = nil
+    configuration.httpShouldSetCookies = false
+    configuration.httpCookieStorage = nil
+    configuration.urlCredentialStorage = nil
+    session = URLSession(configuration: configuration, delegate: NoRedirects(), delegateQueue: nil)
+  }
+
+  func send(_ request: URLRequest) async throws -> (Data, URLResponse) {
+    guard let active = lock.withLock({ session }) else { throw CancellationError() }
+    return try await active.data(for: request)
+  }
+
+  func close() {
+    lock.withLock {
+      session?.invalidateAndCancel()
+      session = nil
+    }
+  }
+
+  deinit { close() }
+}
+
 /// Cancellable, uncached requests. Callers decide when to retry and whether a write needs reconciliation.
 public struct Viewer: Sendable {
   public let server: Server
   typealias Transport = @Sendable (URLRequest) async throws -> (Data, URLResponse)
   private let transport: Transport
 
-  public init(server: Server) {
-    let configuration = URLSessionConfiguration.ephemeral
-    configuration.timeoutIntervalForRequest = 12
-    configuration.timeoutIntervalForResource = 45
-    configuration.urlCache = nil
-    configuration.httpShouldSetCookies = false
-    configuration.urlCredentialStorage = nil
-    let session = URLSession(configuration: configuration)
-    self.init(server: server) { request in
-      try await session.data(for: request, delegate: NoRedirects())
-    }
+  private let connection: Connection?
+  private let token: String?
+  public var requiresToken: Bool { token != nil }
+
+  public init(server: Server, token: String? = nil) {
+    let connection = Connection()
+    self.server = server
+    self.token = token
+    self.connection = connection
+    transport = { request in try await connection.send(request) }
   }
 
-  init(server: Server, transport: @escaping Transport) {
+  /// Cancel outstanding requests on every copy when a profile changes.
+  public func close() { connection?.close() }
+
+  init(server: Server, token: String? = nil, transport: @escaping Transport) {
     self.server = server
+    self.token = token
     self.transport = transport
+    connection = nil
   }
 
   /// Check the search database before accepting a new address.
@@ -181,6 +220,17 @@ public struct Viewer: Sendable {
 
   func send(_ request: URLRequest, editing: Bool = false) async throws -> (Data, HTTPURLResponse) {
     try Task.checkCancellation()
+    var request = request
+    guard let url = request.url, url.scheme == server.url.scheme, url.host == server.url.host,
+      url.port == server.url.port, url.user == nil, url.password == nil
+    else { throw ViewerError.invalidRequest }
+    if let token {
+      guard !token.isEmpty, token.utf8.allSatisfy({ (33...126).contains($0) }) else {
+        throw ViewerError.invalidToken
+      }
+      request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+    }
+    request.timeoutInterval = url.path == "/readyz" ? 12 : 45
     let data: Data
     let response: URLResponse
     do {

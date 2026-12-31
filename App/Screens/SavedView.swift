@@ -5,6 +5,7 @@ struct SavedView: View {
   @Environment(Library.self) private var library
   @State private var state = ReadState<[ItemRef: LinkStatus]>()
   @State private var retry = UUID()
+  @State private var resolved: [ItemRef] = []
 
   var body: some View {
     List {
@@ -53,7 +54,9 @@ struct SavedView: View {
     .navigationTitle("Saved")
     .toolbar { Button("Refresh saved links", systemImage: "arrow.clockwise") { retry = UUID() } }
     .task(id: retry) { await resolve() }
-    .onChange(of: library.saved.map(\.id)) { retry = UUID() }
+    .onChange(of: library.saved.map(\.id)) { _, ids in
+      if ids != resolved { retry = UUID() }
+    }
   }
 
   private func resolve() async {
@@ -62,11 +65,15 @@ struct SavedView: View {
       let results = try await library.viewer.resolve(ids)
       return Dictionary(zip(ids, results), uniquingKeysWith: { first, _ in first })
     }
-    guard !Task.isCancelled, state.error == nil, let results = state.value else { return }
+    guard !Task.isCancelled, ids == library.saved.map(\.id), state.error == nil,
+      let results = state.value
+    else { return }
     library.update(
       results.compactMapValues { status in
         if case .moved(let new) = status { return new }
         return nil
       })
+    // Applying the viewer’s own moves is not a user edit. Do not look them up again.
+    resolved = library.saved.map(\.id)
   }
 }
