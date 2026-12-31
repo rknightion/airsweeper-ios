@@ -6,108 +6,139 @@ struct ConversationView: View {
   var query = Search()
   @Environment(Library.self) private var library
   @Environment(CallPlayer.self) private var player
-  @State private var state = ReadState<CallList>()
+  @Environment(\.colorScheme) private var colorScheme
+  @State private var state = ReadState<ConversationWindow>()
   @State private var side = Side.around
   @State private var request = UUID()
   @State private var completed: UUID?
-  @State private var playAll = false
+  @State private var pending: PlayRequest?
+  @State private var playError: String?
+
+  private struct PlayRequest: Equatable {
+    let id = UUID()
+    let from: ItemRef?
+  }
 
   var body: some View {
     List {
-      ReadStatus(state: state) {
-        if state.error == .conversationChanged {
-          fetch(.around)
-        } else {
-          fetch(side, play: playAll)
-        }
-      }
-      if let list = state.value {
-        if list.calls.isEmpty {
+      ReadStatus(state: state) { fetch(state.error == .conversationChanged ? .around : side) }
+      if let window = state.value {
+        let lines = window.lines
+        let lastPlayable = lines.lastIndex { $0.playableID != nil }
+        if lines.isEmpty {
           ContentUnavailableView("No calls in this conversation", systemImage: "waveform")
         } else {
           Section {
-            if !list.queue.isEmpty || list.earlier > 0 || list.later > 0 {
-              Button("Play conversation", systemImage: "play.fill") {
-                player.stop()
-                fetch(.around, play: true)
-              }.disabled(state.loading)
+            if lastPlayable != nil || window.earlier > 0 || window.later > 0 {
+              Button("Play conversation") { play(window, from: nil) }
+                .disabled(pending != nil)
             } else {
               Text("No stored sound in these calls.")
             }
-            if let group = list.grouping {
+            if pending != nil { ProgressView("Loading calls for playback") }
+            if let playError { Label(playError, systemImage: "exclamationmark.triangle") }
+            if let group = window.grouping {
               DisclosureGroup("How these calls were grouped") {
                 Text(group.reason)
                 if group.uncertain { Text("The viewer is unsure of this grouping.") }
                 if let limit = group.limitSeconds { Text("Maximum gap \(limit.formatted()) s") }
               }
             }
-          } footer: {
-            Text(
-              "Plays the whole conversation in order, skipping encrypted calls, duplicates and calls without sound."
-            )
           }
-          if list.earlier > 0 {
-            Button("Load earlier calls (\(list.earlier) remaining)") { fetch(.before) }
+          if window.earlier > 0 {
+            Button("Load earlier calls (\(window.earlier) remaining)") { fetch(.before) }
               .disabled(state.loading)
           }
-          ForEach(list.calls) { call in
-            Section {
-              NavigationLink {
-                ItemView(id: call.id)
-              } label: {
-                VStack(alignment: .leading, spacing: 5) {
-                  if call.id == player.current { Label("Now playing", systemImage: "waveform") }
-                  if call.id == list.focus { Label("Selected call", systemImage: "scope") }
-                  Text(call.speaker?.display ?? call.title).font(.headline)
-                  if let to = call.to { Text("To \(to.display)") }
-                  Text(call.t.formatted(date: .abbreviated, time: .standard))
-                  Text(frequencyLabel(call.freqHz)).foregroundStyle(.secondary)
-                  if call.copyOf != nil { Text("Duplicate reception") }
-                  Text(call.preview)
-                }.accessibilityElement(children: .combine)
-              }
-              if call.playable {
-                PlayButton(id: call.id)
-                  .disabled(state.loading && playAll)
-                  .accessibilityHint("Call at \(call.t.formatted(date: .omitted, time: .standard))")
-              } else if !call.encrypted {
-                Text("Audio \(call.audio.replacingOccurrences(of: "_", with: " "))")
-                  .foregroundStyle(.secondary)
-              }
-            }
+          ForEach(Array(lines.enumerated()), id: \.element.id) { index, line in
+            ConversationLineView(
+              line: line, selected: window.focus.map(line.contains) == true,
+              playing: player.current.map(line.contains) == true,
+              heard: line.receptions.contains { library.listening.heard.contains($0.id) },
+              playFromHere: window.later > 0 || lastPlayable.map { index <= $0 } == true
+                ? { play(window, from: line.reception.id) } : nil
+            )
           }
-          if list.later > 0 {
-            Button("Load later calls (\(list.later) remaining)") { fetch(.after) }
+          if window.later > 0 {
+            Button("Load later calls (\(window.later) remaining)") { fetch(.after) }
               .disabled(state.loading)
           }
         }
       }
     }
+    .tint(
+      colorScheme == .dark
+        ? Color(red: 0.45, green: 0.75, blue: 1) : Color(red: 0, green: 0.32, blue: 0.75)
+    )
     .navigationTitle("Conversation")
-    .onDisappear {
-      if playAll && completed != request { completed = request }
-    }
+    .conversationDetailChrome()
+    .onDisappear { pending = nil }
     .toolbar {
       Button("Refresh", systemImage: "arrow.clockwise") { fetch(.around) }
     }
     .task(id: request) {
-      guard completed != request else { return }
-      let initial = state.value ?? CallList(id, query: query)
-      await state.load {
-        if playAll { return try await initial.complete(using: library.viewer) }
-        return try await initial.load(side, using: library.viewer)
-      }
-      guard !Task.isCancelled else { return }
-      completed = request
-      if playAll, state.error == nil, let list = state.value, !list.queue.isEmpty {
-        player.start(Playback(list.queue), using: library.viewer)
+      let requested = request
+      guard completed != requested else { return }
+      let initial = state.value ?? ConversationWindow(id, query: query)
+      await state.load { try await initial.load(side, using: library.viewer) }
+      guard !Task.isCancelled, request == requested else { return }
+      completed = requested
+    }
+    .task(id: pending) {
+      guard let pending, var window = state.value else { return }
+      defer { if self.pending == pending { self.pending = nil } }
+      do {
+        if pending.from == nil {
+          while window.earlier > 0 {
+            window = try await window.load(.before, using: library.viewer)
+          }
+        }
+        while true {
+          try Task.checkCancellation()
+          guard self.pending == pending else { return }
+          if let plan = window.playback(from: pending.from, using: library.viewer) {
+            player.start(plan, using: library.viewer, history: library.listening)
+            return
+          }
+          guard window.later > 0 else {
+            playError = "No stored sound from here."
+            return
+          }
+          window = try await window.load(.after, using: library.viewer)
+        }
+      } catch is CancellationError {
+      } catch {
+        guard !Task.isCancelled, self.pending == pending else { return }
+        playError = error.localizedDescription
       }
     }
   }
 
-  private func fetch(_ next: Side, play: Bool = false) {
-    playAll = play
+  private func fetch(_ next: Side) {
+    pending = nil
+    playError = nil
     side = next
     request = UUID()
+  }
+
+  private func play(_ window: ConversationWindow, from call: ItemRef?) {
+    pending = nil
+    playError = nil
+    if call != nil || window.earlier == 0,
+      let plan = window.playback(from: call, using: library.viewer)
+    {
+      player.start(plan, using: library.viewer, history: library.listening)
+    } else {
+      pending = PlayRequest(from: call)
+    }
+  }
+}
+
+extension View {
+  func conversationDetailChrome() -> some View {
+    // Pushed detail uses Back. The floating tab bar can otherwise cover list text.
+    toolbar(.hidden, for: .tabBar)
+      .toolbarBackground(Color(uiColor: .systemBackground), for: .navigationBar)
+      .toolbarBackground(.visible, for: .navigationBar)
+      .navigationBarTitleDisplayMode(.inline)
   }
 }
