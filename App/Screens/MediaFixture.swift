@@ -12,6 +12,7 @@
     private static let other = String(repeating: "e", count: 64)
     private static let earlier = String(repeating: "f", count: 64)
     private static let servedIncompletePositions = OSAllocatedUnfairLock(initialState: false)
+    private static let failedPositionPage = OSAllocatedUnfairLock(initialState: false)
     private static let date = "2025-01-02T12:00:00Z"
     private static let png = Data(
       base64Encoded:
@@ -35,6 +36,9 @@
            "loading":false,"indexing":false,"notes":[]}
           """)
       case "/api/v1/positions":
+        if ProcessInfo.processInfo.arguments.contains("-legacy-positions-fixture") {
+          return json(url, "{}", status: 404)
+        }
         if ProcessInfo.processInfo.arguments.contains("-incomplete-positions-fixture"), filtered,
           !query.contains(where: { $0.name == "after" })
         {
@@ -51,6 +55,19 @@
             url, #"{"points":[\#(result)],"after":null,"loading":false,"indexing":false}"#)
         }
         let more = query.contains(URLQueryItem(name: "after", value: "example-cursor"))
+        if more, ProcessInfo.processInfo.arguments.contains("-retry-positions-fixture") {
+          let fail = failedPositionPage.withLock { failed in
+            let fail = !failed
+            failed = true
+            return fail
+          }
+          if fail {
+            return json(
+              url,
+              #"{"error":{"code":"busy","message":"Sample positions interrupted","retry":true}}"#,
+              status: 503)
+          }
+        }
         let points =
           filtered
           ? (more

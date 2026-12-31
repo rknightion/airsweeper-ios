@@ -36,6 +36,50 @@ final class MediaScreenTests: XCTestCase {
     XCTAssertFalse(element("sample-position-map", in: app).exists)
   }
 
+  @MainActor func testReturningFromPositionKeepsLastPage() throws {
+    let app = launch("light", extraArguments: ["-retry-positions-fixture"])
+    defer { app.terminate() }
+    try openFilteredMap(in: app)
+
+    try tap(app.buttons["Show Apple map"], in: app)
+    let more = app.buttons["Load more positions"]
+    try tap(more, in: app)
+    try require(
+      label("Sample positions interrupted", in: app).waitForExistence(timeout: 15),
+      "No retryable position page error")
+    try tap(app.buttons["Try again"], in: app)
+    try reveal(label("Earlier sample position", in: app), in: app)
+    XCTAssertFalse(more.exists)
+
+    try tap(label("Filtered sample position", in: app), in: app, scrollDown: true)
+    try require(
+      element("item-position-map", in: app).waitForExistence(timeout: 15), "No position item")
+    app.navigationBars.buttons.firstMatch.tap()
+    let map = element("sample-position-map", in: app)
+    try reveal(map, in: app, scrollDown: true)
+    XCTAssertEqual(map.value as? String, "2 pins")
+    app.swipeUp()
+    try reveal(label("Earlier sample position", in: app), in: app)
+    XCTAssertFalse(
+      more.waitForExistence(timeout: 5),
+      "Returning from an item restored Load more positions after the final page")
+  }
+
+  @MainActor func testOlderViewerKeepsTheItemPosition() throws {
+    let app = launch("light", extraArguments: ["-legacy-positions-fixture"])
+    defer { app.terminate() }
+    try openFilteredMap(in: app)
+
+    XCTAssertTrue(app.staticTexts["Positions unavailable"].waitForExistence(timeout: 15))
+    XCTAssertFalse(app.buttons["Try again"].exists)
+    XCTAssertFalse(app.buttons["Show Apple map"].exists)
+    app.navigationBars.buttons.firstMatch.tap()
+    try tap(label("Example position", in: app), in: app)
+    try tap(element("item-position-map", in: app), in: app)
+    XCTAssertTrue(element("map-privacy-notice", in: app).waitForExistence(timeout: 15))
+    XCTAssertFalse(element("sample-position-map", in: app).exists)
+  }
+
   @MainActor private func visit(_ style: String) throws {
     let app = launch(style)
     defer { app.terminate() }
@@ -91,14 +135,15 @@ final class MediaScreenTests: XCTestCase {
     try tap(element("filtered-position-map", in: app), in: app)
   }
 
-  @MainActor private func launch(_ style: String, incompletePositions: Bool = false)
-    -> XCUIApplication
-  {
+  @MainActor private func launch(
+    _ style: String, incompletePositions: Bool = false, extraArguments: [String] = []
+  ) -> XCUIApplication {
     let app = XCUIApplication()
     app.launchArguments = [
       "-fixture-\(style)", "-media-fixture", "-AppleLanguages", "(en)", "-AppleLocale", "en_GB",
     ]
     if incompletePositions { app.launchArguments.append("-incomplete-positions-fixture") }
+    app.launchArguments += extraArguments
     app.launchEnvironment["TZ"] = "UTC"
     app.launch()
     return app
