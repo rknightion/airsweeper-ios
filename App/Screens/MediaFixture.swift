@@ -2,6 +2,7 @@
   import AirsweeperKit
   import Foundation
   import SwiftUI
+  import os
 
   enum MediaFixture {
     private static let recording = String(repeating: "a", count: 32)
@@ -10,6 +11,7 @@
     private static let position = String(repeating: "d", count: 64)
     private static let other = String(repeating: "e", count: 64)
     private static let earlier = String(repeating: "f", count: 64)
+    private static let servedIncompletePositions = OSAllocatedUnfairLock(initialState: false)
     private static let date = "2025-01-02T12:00:00Z"
     private static let png = Data(
       base64Encoded:
@@ -33,6 +35,21 @@
            "loading":false,"indexing":false,"notes":[]}
           """)
       case "/api/v1/positions":
+        if ProcessInfo.processInfo.arguments.contains("-incomplete-positions-fixture"), filtered,
+          !query.contains(where: { $0.name == "after" })
+        {
+          let first = servedIncompletePositions.withLock { served in
+            let first = !served
+            served = true
+            return first
+          }
+          if first {
+            return json(url, #"{"points":[],"after":null,"loading":false,"indexing":true}"#)
+          }
+          let result = point(position, "Refreshed sample position", 0.25, -0.5)
+          return json(
+            url, #"{"points":[\#(result)],"after":null,"loading":false,"indexing":false}"#)
+        }
         let more = query.contains(URLQueryItem(name: "after", value: "example-cursor"))
         let points =
           filtered

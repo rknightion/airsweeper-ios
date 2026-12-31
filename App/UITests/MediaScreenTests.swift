@@ -15,6 +15,27 @@ final class MediaScreenTests: XCTestCase {
     XCTAssertFalse(element("decoded-picture", in: app).exists)
   }
 
+  @MainActor func testRefreshIncompletePositions() throws {
+    let app = launch("light", incompletePositions: true)
+    defer { app.terminate() }
+    try openFilteredMap(in: app)
+
+    let indexing = app.staticTexts["The viewer is still indexing positions."]
+    try require(
+      indexing.waitForExistence(timeout: 15), "No indexing status for incomplete positions")
+    let refresh = app.buttons["Refresh positions"]
+    try require(
+      refresh.waitForExistence(timeout: 5), "Missing Refresh positions for incomplete results")
+    XCTAssertFalse(label("No matching positions", in: app).exists)
+    try tap(refresh, in: app)
+
+    let result = label("Refreshed sample position", in: app)
+    XCTAssertTrue(result.waitForExistence(timeout: 15))
+    XCTAssertFalse(indexing.exists)
+    XCTAssertTrue(element("map-privacy-notice", in: app).exists)
+    XCTAssertFalse(element("sample-position-map", in: app).exists)
+  }
+
   @MainActor private func visit(_ style: String) throws {
     let app = launch(style)
     defer { app.terminate() }
@@ -29,11 +50,7 @@ final class MediaScreenTests: XCTestCase {
     app.navigationBars.buttons.firstMatch.tap()
     app.navigationBars.buttons.firstMatch.tap()
 
-    let search = app.searchFields.firstMatch
-    try tap(search, in: app, scrollDown: true)
-    search.typeText("type:example\n")
-    try require(label("Example position", in: app).waitForExistence(timeout: 15), "No filtered hit")
-    try tap(element("filtered-position-map", in: app), in: app)
+    try openFilteredMap(in: app)
 
     let notice = element("map-privacy-notice", in: app)
     try require(notice.waitForExistence(timeout: 15), "No privacy notice before map consent")
@@ -65,11 +82,22 @@ final class MediaScreenTests: XCTestCase {
     capture(app, "\(style)-item-position")
   }
 
-  @MainActor private func launch(_ style: String) -> XCUIApplication {
+  @MainActor private func openFilteredMap(in app: XCUIApplication) throws {
+    let search = app.searchFields.firstMatch
+    try tap(search, in: app, scrollDown: true)
+    search.typeText("type:example\n")
+    try require(label("Example position", in: app).waitForExistence(timeout: 15), "No filtered hit")
+    try tap(element("filtered-position-map", in: app), in: app)
+  }
+
+  @MainActor private func launch(_ style: String, incompletePositions: Bool = false)
+    -> XCUIApplication
+  {
     let app = XCUIApplication()
     app.launchArguments = [
       "-fixture-\(style)", "-media-fixture", "-AppleLanguages", "(en)", "-AppleLocale", "en_GB",
     ]
+    if incompletePositions { app.launchArguments.append("-incomplete-positions-fixture") }
     app.launchEnvironment["TZ"] = "UTC"
     app.launch()
     return app
