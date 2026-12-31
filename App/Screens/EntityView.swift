@@ -102,7 +102,7 @@ struct EntityView: View {
       if let count = report.metCount, count > report.met.count {
         Text("Showing \(report.met.count) of \(count) contacts.")
       }
-      ForEach(report.met) { contact in
+      ForEach(report.met, id: \.id) { contact in
         EntityLink(
           id: contact.id, title: contact.display, subtitle: "\(contact.events) shared items")
       }
