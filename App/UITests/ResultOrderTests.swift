@@ -6,6 +6,45 @@ final class ResultOrderTests: XCTestCase {
   @MainActor func testDark() { captureOrders("dark") }
   @MainActor func testLargestText() { captureOrders("largest") }
 
+  @MainActor func testOlderViewerExplainsUnsupportedOrderAndRestoresRows() {
+    let app = XCUIApplication()
+    app.launchArguments = ["-fixture-light", "-fixture-legacy-order", "-AppleLanguages", "(en)"]
+    app.launch()
+    defer { app.terminate() }
+
+    let all = app.descendants(matching: .any)
+    let row = all.matching(NSPredicate(format: "label CONTAINS 'Example words'")).firstMatch
+    let menu = all.matching(identifier: "result-order").firstMatch
+    guard row.waitForExistence(timeout: 30), menu.exists else {
+      XCTFail("Older viewer must show rows in Viewer order before selecting a sort")
+      return
+    }
+    menu.tap()
+    let oldest = all.matching(NSPredicate(format: "label == 'Oldest'")).firstMatch
+    guard oldest.waitForExistence(timeout: 5) else {
+      XCTFail("Missing Oldest order choice")
+      return
+    }
+    oldest.tap()
+
+    let guidance = "Update the viewer to use Oldest. Choose Viewer order."
+    let notice = all.matching(NSPredicate(format: "label CONTAINS %@", guidance)).firstMatch
+    XCTAssertTrue(notice.waitForExistence(timeout: 10), "Missing viewer update notice for Oldest")
+    XCTAssertFalse(
+      app.buttons["Try again"].exists, "Unsupported order must not offer generic retry")
+    XCTAssertFalse(row.exists, "Rows in an unconfirmed order must not be shown")
+
+    menu.tap()
+    let viewerOrder = all.matching(NSPredicate(format: "label == 'Viewer order'")).firstMatch
+    guard viewerOrder.waitForExistence(timeout: 5) else {
+      XCTFail("Missing Viewer order recovery choice")
+      return
+    }
+    viewerOrder.tap()
+    XCTAssertTrue(row.waitForExistence(timeout: 10), "Viewer order must restore rows")
+    XCTAssertFalse(notice.exists, "Update notice must clear when Viewer order is restored")
+  }
+
   @MainActor private func captureOrders(_ style: String) {
     for groups in [false, true] {
       let app = XCUIApplication()

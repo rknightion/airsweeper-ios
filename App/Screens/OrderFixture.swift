@@ -23,10 +23,14 @@
           "text":"\(speech ? "Speech example" : "Example words")"
           """
       }
+      // Older viewers return their default order without echoing a requested sort.
+      let sort =
+        ProcessInfo.processInfo.arguments.contains("-fixture-legacy-order")
+        ? "" : "\"sort\":\"\(order)\","
       return """
         {"items":[{"key":"sample","recording":"example","title":"Test call","type":"example",
         "freq_hz":1000000,"encrypted":false,"tags":[],"seconds":12.5,\(row)}],
-        "filter":\(filter),"sort":"\(order)","marker":"start","complete":true,
+        "filter":\(filter),\(sort)"marker":"start","complete":true,
         "loading":false,"indexing":false,"notes":[]}
         """
     }
