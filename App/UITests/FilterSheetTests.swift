@@ -40,6 +40,17 @@ final class FilterSheetTests: XCTestCase {
     XCTAssertTrue(problem.isHittable, "Invalid frequency is explained next to its fields")
   }
 
+  @MainActor func testFiltersButtonAnnouncesNoFiltersOnLaunch() {
+    let app = launch("light")
+    defer { app.terminate() }
+    let filters = app.buttons["Filters"]
+    guard filters.waitForExistence(timeout: 30) else {
+      return XCTFail("The Filters button is missing")
+    }
+    XCTAssertEqual(
+      filters.value as? String, "None", "Filters should announce when none are applied")
+  }
+
   @MainActor func testLightFilterChoices() throws { try visitChoices("light") }
   @MainActor func testDarkFilterChoices() throws { try visitChoices("dark") }
   @MainActor func testLargestTextFilterChoices() throws { try visitChoices("largest") }
