@@ -2,47 +2,43 @@
 {
     archiveVersion = 1;
     classes = {};
-    objectVersion = 56;
+    objectVersion = 77;
     objects = {
 
 /* Begin PBXBuildFile section */
         100000000000000000000001 /* AirsweeperApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000001; };
-        100000000000000000000002 /* Results.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000002; };
         100000000000000000000003 /* CallPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000003; };
         100000000000000000000004 /* AirsweeperKit in Frameworks */ = {isa = PBXBuildFile; productRef = 900000000000000000000002; };
-        100000000000000000000006 /* ItemView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000006; };
-        100000000000000000000007 /* ConversationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000007; };
-        100000000000000000000008 /* DayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000008; };
-        100000000000000000000009 /* AlertsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000009; };
         100000000000000000000010 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000010; };
         100000000000000000000011 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000011; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
         200000000000000000000001 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AirsweeperApp.swift; sourceTree = "<group>"; };
-        200000000000000000000002 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Results.swift; sourceTree = "<group>"; };
         200000000000000000000003 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallPlayer.swift; sourceTree = "<group>"; };
         200000000000000000000004 = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
         200000000000000000000005 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Airsweeper.app; sourceTree = BUILT_PRODUCTS_DIR; };
-        200000000000000000000006 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ItemView.swift; sourceTree = "<group>"; };
-        200000000000000000000007 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConversationView.swift; sourceTree = "<group>"; };
-        200000000000000000000008 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DayView.swift; sourceTree = "<group>"; };
-        200000000000000000000009 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlertsView.swift; sourceTree = "<group>"; };
         200000000000000000000010 = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
         200000000000000000000011 = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+        200000000000000000000012 = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = AirsweeperTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+        200000000000000000000013 = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = AirsweeperUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+        300000000000000000000003 = {isa = PBXFileSystemSynchronizedRootGroup; path = Screens; sourceTree = "<group>"; };
+        300000000000000000000004 = {isa = PBXFileSystemSynchronizedRootGroup; path = Tests; sourceTree = "<group>"; };
+        300000000000000000000005 = {isa = PBXFileSystemSynchronizedRootGroup; path = UITests; sourceTree = "<group>"; };
+/* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXGroup section */
         300000000000000000000001 = {
             isa = PBXGroup;
             children = (
                 200000000000000000000001,
-                200000000000000000000002,
                 200000000000000000000003,
-                200000000000000000000006,
-                200000000000000000000007,
-                200000000000000000000008,
-                200000000000000000000009,
+                300000000000000000000003,
+                300000000000000000000004,
+                300000000000000000000005,
                 200000000000000000000004,
                 200000000000000000000010,
                 200000000000000000000011,
@@ -52,24 +48,17 @@
         };
         300000000000000000000002 = {
             isa = PBXGroup;
-            children = (200000000000000000000005,);
+            children = (200000000000000000000005, 200000000000000000000012, 200000000000000000000013,);
             name = Products;
             sourceTree = "<group>";
         };
 /* End PBXGroup section */
 
+/* Begin build phases */
         400000000000000000000001 = {
             isa = PBXSourcesBuildPhase;
             buildActionMask = 2147483647;
-            files = (
-                100000000000000000000001,
-                100000000000000000000002,
-                100000000000000000000006,
-                100000000000000000000007,
-                100000000000000000000008,
-                100000000000000000000009,
-                100000000000000000000003,
-            );
+            files = (100000000000000000000001, 100000000000000000000003,);
             runOnlyForDeploymentPostprocessing = 0;
         };
         400000000000000000000002 = {
@@ -84,18 +73,54 @@
             files = (100000000000000000000010, 100000000000000000000011,);
             runOnlyForDeploymentPostprocessing = 0;
         };
+        400000000000000000000004 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+        400000000000000000000005 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+        400000000000000000000006 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+        400000000000000000000007 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+        400000000000000000000008 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+        400000000000000000000009 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+/* End build phases */
+
+/* Begin PBXNativeTarget section */
         500000000000000000000001 /* Airsweeper */ = {
             isa = PBXNativeTarget;
             buildConfigurationList = 800000000000000000000002;
             buildPhases = (400000000000000000000001, 400000000000000000000002, 400000000000000000000003,);
             buildRules = ();
             dependencies = ();
+            fileSystemSynchronizedGroups = (300000000000000000000003,);
             name = Airsweeper;
             packageProductDependencies = (900000000000000000000002,);
             productName = Airsweeper;
             productReference = 200000000000000000000005;
             productType = "com.apple.product-type.application";
         };
+        500000000000000000000002 /* AirsweeperTests */ = {
+            isa = PBXNativeTarget;
+            buildConfigurationList = 800000000000000000000003;
+            buildPhases = (400000000000000000000004, 400000000000000000000005, 400000000000000000000006,);
+            buildRules = ();
+            dependencies = (A00000000000000000000001,);
+            fileSystemSynchronizedGroups = (300000000000000000000004,);
+            name = AirsweeperTests;
+            productName = AirsweeperTests;
+            productReference = 200000000000000000000012;
+            productType = "com.apple.product-type.bundle.unit-test";
+        };
+        500000000000000000000003 /* AirsweeperUITests */ = {
+            isa = PBXNativeTarget;
+            buildConfigurationList = 800000000000000000000004;
+            buildPhases = (400000000000000000000007, 400000000000000000000008, 400000000000000000000009,);
+            buildRules = ();
+            dependencies = (A00000000000000000000002,);
+            fileSystemSynchronizedGroups = (300000000000000000000005,);
+            name = AirsweeperUITests;
+            productName = AirsweeperUITests;
+            productReference = 200000000000000000000013;
+            productType = "com.apple.product-type.bundle.ui-testing";
+        };
+/* End PBXNativeTarget section */
+
         600000000000000000000001 /* Project object */ = {
             isa = PBXProject;
             attributes = {
@@ -105,25 +130,35 @@
                         ProvisioningStyle = Automatic;
                         SystemCapabilities = { com.apple.BackgroundModes = { enabled = 1; }; };
                     };
+                    500000000000000000000002 = { TestTargetID = 500000000000000000000001; };
+                    500000000000000000000003 = { TestTargetID = 500000000000000000000001; };
                 };
             };
             buildConfigurationList = 800000000000000000000001;
-            compatibilityVersion = "Xcode 14.0";
             developmentRegion = en;
             hasScannedForEncodings = 0;
             knownRegions = (en, Base,);
             mainGroup = 300000000000000000000001;
             packageReferences = (900000000000000000000001,);
+            preferredProjectObjectVersion = 77;
             productRefGroup = 300000000000000000000002;
             projectDirPath = "";
             projectRoot = "";
-            targets = (500000000000000000000001,);
+            targets = (500000000000000000000001, 500000000000000000000002, 500000000000000000000003,);
         };
+
+/* Begin target dependencies */
+        A00000000000000000000001 = {isa = PBXTargetDependency; target = 500000000000000000000001; targetProxy = A00000000000000000000003; };
+        A00000000000000000000002 = {isa = PBXTargetDependency; target = 500000000000000000000001; targetProxy = A00000000000000000000004; };
+        A00000000000000000000003 = {isa = PBXContainerItemProxy; containerPortal = 600000000000000000000001; proxyType = 1; remoteGlobalIDString = 500000000000000000000001; remoteInfo = Airsweeper; };
+        A00000000000000000000004 = {isa = PBXContainerItemProxy; containerPortal = 600000000000000000000001; proxyType = 1; remoteGlobalIDString = 500000000000000000000001; remoteInfo = Airsweeper; };
+/* End target dependencies */
 
 /* Begin XCBuildConfiguration section */
         700000000000000000000001 = {
             isa = XCBuildConfiguration;
             buildSettings = {
+                ENABLE_TESTABILITY = YES;
                 IPHONEOS_DEPLOYMENT_TARGET = 17.0;
                 SDKROOT = iphoneos;
                 SWIFT_VERSION = 6.0;
@@ -175,6 +210,29 @@
             };
             name = Release;
         };
+        700000000000000000000005 = {
+            isa = XCBuildConfiguration;
+            buildSettings = {
+                BUNDLE_LOADER = "$(TEST_HOST)";
+                GENERATE_INFOPLIST_FILE = YES;
+                PRODUCT_BUNDLE_IDENTIFIER = com.m7kni.airsweeper.tests;
+                PRODUCT_NAME = "$(TARGET_NAME)";
+                TARGETED_DEVICE_FAMILY = 1;
+                TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Airsweeper.app/Airsweeper";
+            };
+            name = Debug;
+        };
+        700000000000000000000006 = {
+            isa = XCBuildConfiguration;
+            buildSettings = {
+                GENERATE_INFOPLIST_FILE = YES;
+                PRODUCT_BUNDLE_IDENTIFIER = com.m7kni.airsweeper.uitests;
+                PRODUCT_NAME = "$(TARGET_NAME)";
+                TARGETED_DEVICE_FAMILY = 1;
+                TEST_TARGET_NAME = Airsweeper;
+            };
+            name = Debug;
+        };
 /* End XCBuildConfiguration section */
 
         800000000000000000000001 = {
@@ -188,6 +246,18 @@
             buildConfigurations = (700000000000000000000003, 700000000000000000000004,);
             defaultConfigurationIsVisible = 0;
             defaultConfigurationName = Release;
+        };
+        800000000000000000000003 = {
+            isa = XCConfigurationList;
+            buildConfigurations = (700000000000000000000005,);
+            defaultConfigurationIsVisible = 0;
+            defaultConfigurationName = Debug;
+        };
+        800000000000000000000004 = {
+            isa = XCConfigurationList;
+            buildConfigurations = (700000000000000000000006,);
+            defaultConfigurationIsVisible = 0;
+            defaultConfigurationName = Debug;
         };
         900000000000000000000001 = {
             isa = XCLocalSwiftPackageReference;
