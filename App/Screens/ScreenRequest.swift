@@ -31,8 +31,10 @@ import Observation
     }
   }
 
-  func perform(_ requested: UUID?, _ run: @MainActor (Action) async -> Void) async {
-    guard requested == id, pending, !Task.isCancelled else { return }
+  func perform(
+    _ requested: UUID?, replayCompleted: Bool = false, _ run: @MainActor (Action) async -> Void
+  ) async {
+    guard requested == id, pending || replayCompleted, !Task.isCancelled else { return }
     let current = id
     await run(action)
     guard current == id else { return }

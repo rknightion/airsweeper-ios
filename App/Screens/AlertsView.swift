@@ -42,7 +42,9 @@ struct AlertsView: View {
     .onChange(of: phase) { if phase != .active { work.releasePull() } }
     .refreshable { @MainActor in if active { await work.refresh(()) } }
     .task(id: request) {
-      await work.perform(request) { _ in
+      // Rejoin the inbox to the live badge after being hidden or inactive. The same task
+      // handles first load and explicit refreshes, so activation doesn't queue a second read.
+      await work.perform(request, replayCompleted: true) { _ in
         await state.load { try await library.viewer.alerts() }
         if let inbox = state.value, state.error == nil, !Task.isCancelled {
           unread = inbox.alerts.filter { $0.enabled && $0.unread != nil }.count
