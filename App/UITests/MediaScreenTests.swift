@@ -65,6 +65,7 @@ final class MediaScreenTests: XCTestCase {
     capture(app, "\(style)-filtered-map")
 
     if style == "light" {
+      XCTAssertNoThrow(try app.performAccessibilityAudit())
       try tap(app.buttons["Load more positions"], in: app)
       try reveal(label("Earlier sample position", in: app), in: app)
       try reveal(map, in: app, scrollDown: true)
