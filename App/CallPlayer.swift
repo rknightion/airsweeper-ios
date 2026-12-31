@@ -9,17 +9,18 @@ import Observation
 @MainActor @Observable final class CallPlayer {
   @MainActor private final class Slot {
     let track: Playback.Track
-    let item: AVPlayerItem
+    let source: PlaybackSource
+    var item: AVPlayerItem { source.item }
     var observation: NSKeyValueObservation?
     var failure: NSObjectProtocol?
     var end: NSObjectProtocol?
     private let history: ListeningHistory?
     private var recorded = false
 
-    init(_ track: Playback.Track, url: URL, history: ListeningHistory?) {
+    init(_ track: Playback.Track, source: PlaybackSource, history: ListeningHistory?) {
       self.track = track
+      self.source = source
       self.history = history
-      item = AVPlayerItem(url: url)
       item.audioTimePitchAlgorithm = .timeDomain
     }
 
@@ -164,32 +165,59 @@ import Observation
     prepare(position, backwards: backwards)
   }
 
+  private static func nextSlot(
+    in playlist: Playback, from position: Int, backwards: Bool, viewer: Viewer,
+    eligibility: PlaybackEligibility, history: ListeningHistory?
+  ) async throws -> Slot? {
+    try viewer.checkActive()
+    var index = position
+    while let track = try await playlist.track(
+      from: index, using: viewer, backwards: backwards, fallback: true,
+      allowing: { await eligibility.allows($0) })
+    {
+      try viewer.checkActive()
+      #if DEBUG
+        let localURL =
+          ViewerFixture.selected != nil && !viewer.requiresToken
+          ? try PlayerFixture.audio() : nil
+      #else
+        let localURL: URL? = nil
+      #endif
+      do {
+        let source = try await PlaybackSource(track, viewer: viewer, localURL: localURL)
+        return Slot(track, source: source, history: history)
+      } catch let failure as ViewerError where !failure.endsPlayback {
+        // The copy can disappear between its state check and the authenticated download.
+        index = track.index + (backwards ? -1 : 1)
+      }
+    }
+    return nil
+  }
+
   private func prepare(_ position: Int, backwards: Bool = false) {
     guard let viewer, let playlist else { return }
     let eligibility = PlaybackEligibility(
       viewer: viewer, history: honoursChannelSkips ? history : nil, channel: channel)
-    preparation = Task { [weak self] in
+    preparation = Task { [weak self, history] in
       do {
-        let track = try await playlist.track(
-          from: position, using: viewer, backwards: backwards, fallback: true,
-          allowing: { await eligibility.allows($0) })
-        try Task.checkCancellation()
+        let slot = try await Self.nextSlot(
+          in: playlist, from: position, backwards: backwards, viewer: viewer,
+          eligibility: eligibility, history: history)
+        try viewer.checkActive()
         guard let self else { return }
         self.preparation = nil
-        guard let track else {
+        guard let slot else {
           self.noTrack(
             in: playlist, backwards: backwards, unavailable: eligibility.attemptedPlayback)
           return
         }
-        var url = track.url
-        #if DEBUG
-          if ViewerFixture.selected != nil { url = try PlayerFixture.audio() }
-        #endif
-        self.enqueue(Slot(track, url: url, history: self.history))
+        self.enqueue(slot)
       } catch {
         guard let self, !Task.isCancelled else { return }
         self.preparation = nil
-        if let failure = error as? ViewerError, !failure.endsPlayback {
+        if error is CancellationError {
+          self.stop()
+        } else if let failure = error as? ViewerError, !failure.endsPlayback {
           self.noTrack(in: playlist, backwards: backwards)
         } else {
           self.finishQueue(failed: true)
@@ -211,7 +239,7 @@ import Observation
   /// Pull only when there is no following file to buffer. A seek or copy change can
   /// withdraw demand, but must not cancel an in-flight read and lose its page.
   private func requestTail() {
-    guard let updates else {
+    guard let updates, let viewer else {
       if skipped || tailFailed || slots.isEmpty { finishQueue(failed: skipped || tailFailed) }
       return
     }
@@ -219,9 +247,12 @@ import Observation
     guard tailTask == nil else { return }
     tailTask = Task { [weak self] in
       do {
+        try viewer.checkActive()
         let batch = try await Playback.nextBatch(from: updates)
-        try Task.checkCancellation()
+        try viewer.checkActive()
         self?.receive(batch)
+      } catch is CancellationError {
+        if !Task.isCancelled { self?.stop() }
       } catch {
         guard let self, !Task.isCancelled else { return }
         self.tailFailed = true

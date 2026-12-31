@@ -20,6 +20,7 @@ from airsweeper.viewer import migrate, refresh
 from airsweeper.viewer.db import Database
 from airsweeper.viewer.refresh import day
 from cleaning_fixture import viewer_with_cleaner
+from protected_viewer import protected
 from tests.viewer import data
 from tests.viewer.data import servers
 
@@ -83,7 +84,10 @@ def run(folder: Path, dsn: str) -> None:
     with servers.connect(dsn) as pg:
         data.fill(pg, folder, late=True)
     asyncio.run(index(dsn))
-    with viewer_with_cleaner(folder, reader, roots, edit=dsn) as address:
+    with (
+        viewer_with_cleaner(folder, reader, roots, edit=dsn) as address,
+        protected(folder, reader, roots) as auth,
+    ):
         if not ipaddress.ip_address(urlsplit(address).hostname).is_loopback:
             raise ValueError("The test viewer must be local")
         # Complete the TCP handshake but never reply, so URLSession has to time out.
@@ -94,7 +98,12 @@ def run(folder: Path, dsn: str) -> None:
             subprocess.run(
                 ["swift", "test", "--package-path", "Integration", "-Xswiftc", "-warnings-as-errors"],
                 cwd=Path(__file__).resolve().parent.parent,
-                env={**os.environ, "AIRSWEEPER_TEST_VIEWER": address, "AIRSWEEPER_SILENT": stalled},
+                env={
+                    **os.environ,
+                    **auth,
+                    "AIRSWEEPER_TEST_VIEWER": address,
+                    "AIRSWEEPER_SILENT": stalled,
+                },
                 timeout=180, check=True,
             )
 
