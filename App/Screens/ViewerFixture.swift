@@ -18,22 +18,21 @@
     static let server = try! Server("https://fixture.invalid")
     static let viewer = Viewer(server: server) { request in
       if let editReply = try await ItemEditFixture.reply(to: request) { return editReply }
+      if SavedSearchFixture.enabled, let reply = try await SavedSearchFixture.session.reply(request)
+      {
+        return reply
+      }
       guard let url = request.url, request.httpMethod == "GET",
         let response = HTTPURLResponse(
           url: url, statusCode: 200, httpVersion: nil, headerFields: nil)
       else { throw ViewerError.invalidRequest }
       if let reply = try guideResponse(for: url) { return reply }
       if let reply = try await ListLifecycleFixture.shared.reply(to: url) { return reply }
+      if let reply = FilterFixture.response(to: url) { return reply }
       let reply: String
       switch url.path {
       case "/readyz": reply = #"{"status":"ready"}"#
-      case "/api/v1/search":
-        reply = """
-          {"items":[{"key":"sample","recording":"example","title":"Test call","type":"example",
-           "t":"2025-01-02T12:00:00Z","kind":"call","freq_hz":1000000,"checked":"none",
-           "encrypted":false,"identities":[],"tags":[]}],"filter":{},"marker":"start",
-           "complete":true,"loading":false,"indexing":false,"notes":[]}
-          """
+      case "/api/v1/search", "/api/v1/calls/conversations": reply = try orderReply(url)
       case "/api/v1/day":
         reply = """
           {"date":"2025-01-02","calendar":[],"from":"2025-01-02T00:00:00Z",

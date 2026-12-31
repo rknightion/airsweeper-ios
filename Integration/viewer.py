@@ -47,6 +47,10 @@ def run(folder: Path, dsn: str) -> None:
             for group in migrate.SCHEMAS:
                 migrate.apply(pg, group)
             migrate._let_read(pg, servers.READER)
+            if os.environ.get("AIRSWEEPER_ORDER_CONTRACT") == "1":
+                import order_fixture
+
+                order_fixture.seed(pg)
         audio = folder / "audio"
         audio.mkdir()
         # A generated tone with a real MP3 header exercises the same file route as the player.
@@ -86,8 +90,10 @@ def run(folder: Path, dsn: str) -> None:
             stalled = urlsplit(address)._replace(
                 netloc=f"{urlsplit(address).hostname}:{silent.getsockname()[1]}"
             ).geturl()
+            # The history and rename contracts both write change sets in this viewer.
             subprocess.run(
-                ["swift", "test", "--package-path", "Integration", "-Xswiftc", "-warnings-as-errors"],
+                ["swift", "test", "--package-path", "Integration", "--no-parallel",
+                 "-Xswiftc", "-warnings-as-errors"],
                 cwd=Path(__file__).resolve().parent.parent,
                 env={**os.environ, "AIRSWEEPER_TEST_VIEWER": address, "AIRSWEEPER_SILENT": stalled},
                 timeout=180, check=True,

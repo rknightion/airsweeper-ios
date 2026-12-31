@@ -8,6 +8,12 @@ struct SavedView: View {
 
   var body: some View {
     List {
+      NavigationLink {
+        SavedSearchesView()
+      } label: {
+        SavedSearchRowLabel("Saved searches", systemImage: "magnifyingglass")
+      }
+      .accessibilityIdentifier("saved-searches")
       if !library.saved.isEmpty {
         ReadStatus(state: state) { retry = UUID() }
         ForEach(library.saved) { bookmark in
