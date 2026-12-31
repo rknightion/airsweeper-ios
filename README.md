@@ -20,13 +20,13 @@ Search accepts viewer queries as well as plain words. Apply **Filters** to narro
 
 In **Calls**, choose individual calls or conversations. Open a conversation to see the selected call in context. **Play conversation** loads the rest of the group and plays available calls in order. It skips encrypted calls and duplicate receptions. Open a call to choose cleaned audio where available. Use the player below the tabs to pause, continue, skip or stop. The Lock Screen title should be “Radio call”.
 
-**Day** starts with the latest recording day. The viewer sets the London day boundaries, including clock changes. Choose another date or look for words in that day's calls. **Alerts** shows the shared inbox. Its badge counts unread summaries. Opening an example leaves it unread. Manage rules and mark alerts seen in the viewer.
+**Day** starts with the latest recording day. The viewer sets the London day boundaries, including clock changes. Choose another date or look for words in that day's calls. **Alerts** shows the shared inbox. Its badge counts unread summaries. Opening an example leaves it unread. If your viewer allows writes, open a rule to mark its alert as seen or snooze it. Turning a rule off in the app needs a viewer that can check whether the rule has changed.
 
 **Saved** keeps local links separate from viewer favourites. Known moves update automatically. If there are several matches, open a recording and save that item to keep its own link. A missing item stays in Saved until you remove it. Use the gear in Saved to change the server. Changing servers stops playback.
 
 ## Code and tests
 
-`Sources/AirsweeperKit` uses Foundation and Observation with no external package dependencies. `App` owns SwiftUI, preferences and the single background player. The app uses the read paths only. Links are scoped to the server. The app saves the address, key, recording, type and save time in preferences. It does not archive messages, transcripts or audio.
+`Sources/AirsweeperKit` uses Foundation and Observation with no external package dependencies. `App` owns SwiftUI, preferences and the single background player. The app offers write actions when the viewer supports them. Links are scoped to the server. The app saves the address, key, recording, type and save time in preferences. It does not archive messages, transcripts or audio.
 
 From the repository root with Swift 6.4 and just installed, run the following.
 
@@ -38,7 +38,7 @@ just test-viewer /path/to/airsweeper
 
 The first check builds the library, runs Swift Testing against invented replies, checks formatting and parses the app sources. You can also run `swift test` for the package alone.
 
-The separate integration check needs a viewer checkout with its test support, uv, Docker and FFmpeg. Run it on Linux. It starts the real viewer with a disposable ParadeDB, the viewer's invented evening and a generated tone. The fixture sets up an alert before a late import. The tests check that the shared inbox stays unread. They also write, replay, conflict, undo and redo edits in that database. A second local socket never sends a reply so the client has to time out. No running viewer, network address or credentials are needed.
+The separate integration check needs a viewer checkout with its test support, uv, Docker and FFmpeg. Run it on Linux. It starts the real viewer with a disposable ParadeDB, the viewer's invented evening and a generated tone. The fixture sets up an alert before a late import. The tests check that opening an example leaves the inbox unread and marking it as seen clears the badge count. They also write, replay, conflict, undo and redo edits in that database. A second local socket never sends a reply so the client has to time out. No running viewer, network address or credentials are needed.
 
 ## Using the client
 

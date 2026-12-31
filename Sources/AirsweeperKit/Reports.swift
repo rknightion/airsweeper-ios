@@ -82,6 +82,8 @@ public struct Alerts: Decodable, Sendable {
     public let id: UUID
     public let name, when: String
     public let listed, enabled: Bool
+    public let revision: String?
+    public let snoozedUntil: Date?
     public let word: String?
     public let minutes: Int?
     public let group: UUID?

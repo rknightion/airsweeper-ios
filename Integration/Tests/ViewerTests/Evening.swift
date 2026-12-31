@@ -205,4 +205,5 @@ private func client() throws -> Viewer {
   let opened = try await viewer.item(example.id)
   #expect(opened.id == example.id)
   #expect(try await viewer.unreadAlerts() == 1)
+  try await checkAlertActions(viewer)
 }
