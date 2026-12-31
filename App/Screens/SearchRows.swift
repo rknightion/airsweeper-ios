@@ -7,6 +7,7 @@ struct SearchRows: View {
   var groups: Binding<Bool>? = nil
   var applied = ""
   var clear: (() -> Void)? = nil
+  var showsPositionMap = false
   @Environment(Library.self) private var library
   @State private var state = ReadState<ResultsList>()
   @State private var request = UUID()
@@ -16,6 +17,10 @@ struct SearchRows: View {
 
   var body: some View {
     List {
+      if showsPositionMap {
+        // The navigation bar hides toolbar actions while search is active.
+        FilteredPositionMapLink(query: query)
+      }
       if let groups {
         Picker("Show", selection: groups) {
           Text("Calls").tag(false)
