@@ -7,6 +7,7 @@ struct SearchRows: View {
   var groups: Binding<Bool>? = nil
   var applied = ""
   var clear: (() -> Void)? = nil
+  var controls: OrderControls? = nil
   @Environment(Library.self) private var library
   @Environment(ViewerNotices.self) private var notices: ViewerNotices?
   @Environment(\.scenePhase) private var phase
@@ -42,6 +43,7 @@ struct SearchRows: View {
       snapshot: snapshot, revision: notices?.revision ?? 0, connected: notices?.connected == true)
     ScrollViewReader { proxy in
       List {
+        if let controls { controls }
         if let groups {
           Picker("Show", selection: groups) {
             Text("Calls").tag(false)
@@ -60,7 +62,7 @@ struct SearchRows: View {
               work.send(.refresh(nil, keepPosition: false))
             }
           }
-          total(page).foregroundStyle(.primary)
+          total(page).font(.footnote).foregroundStyle(.primary)
           if page.indexing { Text("The viewer is still indexing. Refresh for the latest results.") }
           ForEach(page.notes.indices, id: \.self) { index in Text(page.notes[index]) }
           ForEach(page.rows) { row in
@@ -163,23 +165,26 @@ struct SearchRows: View {
   }
 
   private func total(_ page: ResultsList) -> Text {
+    func matches(_ number: Int) -> String {
+      number == 1 ? "1 match" : "\(number.formatted()) matches"
+    }
     let shown = page.rows.count
     // Keep a single list row when the text changes from a provisional total to an exact one.
     switch state.count?.state {
     case "exact":
-      return Text("\(state.count?.count ?? shown) matches")
+      return Text(matches(state.count?.count ?? shown))
     case "at least":
-      return Text("At least \(max(state.count?.count ?? 0, shown)) matches")
+      return Text("At least \(matches(max(state.count?.count ?? 0, shown)))")
     case "working" where state.counting:
       return Text("Counting matches · \(max(state.count?.count ?? 0, shown)) so far")
     case "working":
-      return Text("At least \(max(state.count?.count ?? 0, shown)) matches · count incomplete")
+      return Text("At least \(matches(max(state.count?.count ?? 0, shown))) · count incomplete")
     case "stale":
-      return Text("\(state.count?.count ?? shown) matches · count out of date")
+      return Text("\(matches(state.count?.count ?? shown)) · count out of date")
     default:
       if state.counting { return Text("Counting matches · \(shown) loaded") }
-      if page.after == nil && !page.indexing { return Text("\(shown) matches") }
-      return Text("\(shown) matches loaded")
+      if page.after == nil && !page.indexing { return Text(matches(shown)) }
+      return Text("\(matches(shown)) loaded")
     }
   }
 

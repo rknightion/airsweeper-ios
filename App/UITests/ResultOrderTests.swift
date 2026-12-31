@@ -15,13 +15,14 @@ final class ResultOrderTests: XCTestCase {
     let all = app.descendants(matching: .any)
     let row = all.matching(NSPredicate(format: "label CONTAINS 'Example words'")).firstMatch
     let menu = all.matching(identifier: "result-order").firstMatch
-    guard row.waitForExistence(timeout: 30), menu.exists else {
+    guard app.buttons["Saved"].waitForExistence(timeout: 30), app.revealResult(row),
+      app.revealResult(menu, towardsTop: true)
+    else {
       XCTFail("Older viewer must show rows in Viewer order before selecting a sort")
       return
     }
     menu.tap()
-    let oldest = all.matching(NSPredicate(format: "label == 'Oldest'")).firstMatch
-    guard oldest.waitForExistence(timeout: 5) else {
+    guard let oldest = visibleChoice("Oldest", in: app) else {
       XCTFail("Missing Oldest order choice")
       return
     }
@@ -34,15 +35,24 @@ final class ResultOrderTests: XCTestCase {
       app.buttons["Try again"].exists, "Unsupported order must not offer generic retry")
     XCTAssertFalse(row.exists, "Rows in an unconfirmed order must not be shown")
 
+    guard app.revealResult(menu, towardsTop: true) else {
+      return XCTFail("Missing order menu after viewer refusal")
+    }
     menu.tap()
-    let viewerOrder = all.matching(NSPredicate(format: "label == 'Viewer order'")).firstMatch
-    guard viewerOrder.waitForExistence(timeout: 5) else {
+    guard let viewerOrder = visibleChoice("Viewer order", in: app) else {
       XCTFail("Missing Viewer order recovery choice")
       return
     }
     viewerOrder.tap()
-    XCTAssertTrue(row.waitForExistence(timeout: 10), "Viewer order must restore rows")
+    XCTAssertTrue(app.revealResult(row), "Viewer order must restore rows")
     XCTAssertFalse(notice.exists, "Update notice must clear when Viewer order is restored")
+  }
+
+  @MainActor private func visibleChoice(_ label: String, in app: XCUIApplication) -> XCUIElement? {
+    let choices = app.descendants(matching: .any).matching(
+      NSPredicate(format: "label == %@", label))
+    guard choices.firstMatch.waitForExistence(timeout: 5) else { return nil }
+    return choices.allElementsBoundByIndex.first { $0.isHittable }
   }
 
   @MainActor private func captureOrders(_ style: String) {
@@ -61,8 +71,7 @@ final class ResultOrderTests: XCTestCase {
       let all = app.descendants(matching: .any)
       @MainActor func capture(_ name: String, containing text: String) {
         let row = all.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 15), text)
-        if !row.isHittable { app.swipeUp() }
+        XCTAssertTrue(app.revealResult(row), text)
         let image = XCTAttachment(
           data: app.screenshot().pngRepresentation, uniformTypeIdentifier: UTType.png.identifier)
         image.name = "\(style)-\(name)-order.png"
@@ -81,7 +90,7 @@ final class ResultOrderTests: XCTestCase {
         XCTAssertTrue(card.label.contains("Elapsed: 12.5 s"))
       }
       let menu = all.matching(identifier: "result-order").firstMatch
-      XCTAssertTrue(menu.waitForExistence(timeout: 5))
+      guard app.revealResult(menu, towardsTop: true) else { return XCTFail("Missing order menu") }
       XCTAssertTrue(menu.label.contains(groups ? "Most calls" : "Longest"))
       menu.tap()
       capture(groups ? "groups-menu" : "calls-menu", containing: "Shortest")

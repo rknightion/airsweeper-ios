@@ -10,7 +10,6 @@ struct OrderedResults: View {
   @AppStorage private var order: String
   @AppStorage private var speech: Bool
   @AppStorage private var includeShort: Bool
-  @Environment(\.dynamicTypeSize) private var size
 
   init(
     query: Search, scope: Scope, groups: Binding<Bool>?, applied: String,
@@ -33,43 +32,60 @@ struct OrderedResults: View {
   }
 
   var body: some View {
-    VStack(spacing: 0) {
-      let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout()) : AnyLayout(HStackLayout())
-      layout {
-        Menu {
-          Picker("Order", selection: $order) {
-            Text("Viewer order").tag("")
-            ForEach(
-              ResultOrder.choices(in: scope == .conversations ? .conversations : .search),
-              id: \.self
-            ) { choice in
-              Text(choice.title).tag(choice.rawValue)
-            }
+    SearchRows(
+      query: ordered, scope: scope, groups: groups, applied: applied, clear: clear,
+      controls: OrderControls(
+        scope: scope, order: $order, speech: $speech, includeShort: $includeShort)
+    )
+    .id([order, String(speech), String(includeShort)])
+    .navigationBarTitleDisplayMode(.inline)
+  }
+}
+
+struct OrderControls: View {
+  let scope: Scope
+  @Binding var order: String
+  @Binding var speech: Bool
+  @Binding var includeShort: Bool
+  @Environment(\.dynamicTypeSize) private var size
+
+  var body: some View {
+    let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout()) : AnyLayout(HStackLayout())
+    layout {
+      Menu {
+        Picker("Order", selection: $order) {
+          Text("Viewer order").tag("")
+          ForEach(
+            ResultOrder.choices(in: scope == .conversations ? .conversations : .search),
+            id: \.self
+          ) { choice in
+            Text(choice.title).tag(choice.rawValue)
           }
-          if scope != .everything {
-            Toggle("Include short and silent calls", isOn: $includeShort)
-          }
-        } label: {
-          Label(ordered.sort?.title ?? "Viewer order", systemImage: "arrow.up.arrow.down")
         }
-        .accessibilityIdentifier("result-order")
         if scope != .everything {
-          Toggle(isOn: $speech) {
-            if speech {
-              Label("With speech", systemImage: "checkmark")
-            } else {
-              Text("With speech")
-            }
-          }
-          .toggleStyle(.button)
-          .accessibilityIdentifier("result-speech")
+          Toggle("Include short and silent calls", isOn: $includeShort)
         }
+      } label: {
+        Label(
+          ResultOrder(rawValue: order)?.title ?? "Viewer order", systemImage: "arrow.up.arrow.down")
       }
-      .buttonStyle(.bordered)
-      .tint(Color.primary)
-      .padding(.vertical, 4)
-      SearchRows(query: ordered, scope: scope, groups: groups, applied: applied, clear: clear)
-        .id([order, String(speech), String(includeShort)])
+      .accessibilityIdentifier("result-order")
+      if scope != .everything {
+        Toggle(isOn: $speech) {
+          if speech {
+            Label("With speech", systemImage: "checkmark")
+          } else {
+            Text("With speech")
+          }
+        }
+        .toggleStyle(.button)
+        .accessibilityIdentifier("result-speech")
+      }
     }
+    .buttonStyle(.bordered)
+    .tint(Color.primary)
+    .font(.subheadline)
+    .frame(maxWidth: .infinity)
+    .listRowInsets(EdgeInsets(top: 4, leading: 4, bottom: 4, trailing: 4))
   }
 }
