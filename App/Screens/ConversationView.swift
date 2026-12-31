@@ -29,6 +29,7 @@ struct ConversationView: View {
           ContentUnavailableView("No calls in this conversation", systemImage: "waveform")
         } else {
           Section {
+            DownloadLink(title: "Download conversation", request: .conversation(window))
             if lastPlayable != nil || window.earlier > 0 || window.later > 0 {
               Button("Play conversation") { play(window, from: nil) }
                 .disabled(pending != nil)

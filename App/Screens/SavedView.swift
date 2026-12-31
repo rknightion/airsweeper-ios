@@ -9,6 +9,7 @@ struct SavedView: View {
 
   var body: some View {
     List {
+      DownloadLink(title: "Downloads")
       if !library.saved.isEmpty {
         ReadStatus(state: state) { retry = UUID() }
         ForEach(library.saved) { bookmark in

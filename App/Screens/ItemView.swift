@@ -21,6 +21,9 @@ struct ItemView: View {
           if item.encrypted { Label(item.reason ?? "Encrypted", systemImage: "lock") }
           if item.kind == .call {
             if !item.encrypted { AudioOptions(id: item.id).id(item.id) }
+            if let call = OfflineCall(item: item) {
+              DownloadLink(title: "Download call", request: .calls([call]))
+            }
             NavigationLink("Conversation") { ConversationView(id: item.id) }
           }
           let saved = library.saved.contains { $0.id == id || $0.id == item.id }

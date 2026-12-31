@@ -11,7 +11,9 @@ public struct OfflineCall: Codable, Identifiable, Sendable {
     type = item.type
     let parts = (item.heard + item.call).filter { $0.hidden == nil }
     time = parts.first { $0.as == "time" }?.display ?? "Time unknown"
-    frequency = parts.first { $0.as == "mhz" || $0.as == "hz" }?.display ?? "Frequency unknown"
+    frequency =
+      item.callFrequency.map(frequencyLabel) ?? parts.first { $0.as == "mhz" || $0.as == "hz" }?
+      .display ?? "Frequency unknown"
     length = parts.first { $0.as == "length" || $0.as == "seconds" }?.display ?? "Length unknown"
   }
 
@@ -24,12 +26,12 @@ public struct OfflineCall: Codable, Identifiable, Sendable {
   }
 
   public init?(hit: Hit) {
-    guard hit.kind == .call, !hit.encrypted, hit.sound != false else { return nil }
+    guard hit.canQueue else { return nil }
     self.init(hit.id, hit.t, hit.freqHz, hit.type, hit.seconds)
   }
 
   public init?(call: Call) {
-    guard call.playable, call.copyOf == nil else { return nil }
+    guard call.playable else { return nil }
     self.init(call.id, call.t, call.freqHz, call.type ?? "Call", call.seconds)
   }
 }
@@ -131,6 +133,7 @@ public actor OfflineStore {
   }
 
   public func remember(_ day: Day) throws {
+    try viewer.checkActive()
     guard let summary = OfflineDay(day) else { return }
     var index = try read()
     index.day = summary
@@ -166,6 +169,7 @@ public actor OfflineStore {
   /// Only an explicit download or resume invokes this. A full 200 after If-Range
   /// replaces the old representation; a mismatched 206 must never be appended.
   public func download(_ call: OfflineCall) async throws {
+    try viewer.checkActive()
     guard !busy else { throw DownloadFailure.busy }
     busy = true
     defer { busy = false }
@@ -191,7 +195,7 @@ public actor OfflineStore {
         }
         throw error
       }
-      try Task.checkCancellation()
+      try viewer.checkActive()
       if let previous = record, reply.range == nil || previous.size != reply.size {
         try discard(previous)
         guard reply.range == nil else { throw DownloadFailure.changed }

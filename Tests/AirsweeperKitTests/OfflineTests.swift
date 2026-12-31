@@ -77,6 +77,16 @@ private func sample(_ key: String = "a") throws -> OfflineCall {
   #expect(files.map(\.id) == calls.map(\.id))
   let urls = files.compactMap(\.url)
   #expect(Set(urls).count == 2)
+  for (index, file) in files.enumerated() {
+    let track = try #require(file.track(index: index))
+    #expect(track.url.isFileURL && track.url == file.url)
+    #expect(track.index == index && track.id == calls[index].id)
+    #expect(track.state.original.available && !track.state.cleaned.available)
+  }
+  let closed = Viewer(server: try Server("https://fixture.invalid"))
+  closed.close()
+  let oldProfile = OfflineStore(directory: directory, viewer: closed)
+  await #expect(throws: CancellationError.self) { try await oldProfile.download(calls[0]) }
   try await store.removeAll()
   #expect(urls.allSatisfy { !FileManager.default.fileExists(atPath: $0.path) })
 }
@@ -96,6 +106,7 @@ private func sample(_ key: String = "a") throws -> OfflineCall {
     await #expect(throws: ViewerError.offline) { try await store.download(call) }
     let partial = try #require(try await store.files().first)
     #expect(partial.url == nil && partial.bytes == 3)
+    #expect(partial.track(index: 0) == nil)
     let reopened = OfflineStore(directory: directory, viewer: viewer, chunk: 3)
     switch last {
     case .resume, .changed:
