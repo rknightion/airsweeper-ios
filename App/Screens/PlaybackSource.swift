@@ -9,14 +9,23 @@ import UniformTypeIdentifiers
   let item: AVPlayerItem
   private let bytes: MemoryAudio?
 
-  init(_ track: Playback.Track, copy: AudioCopy, viewer: Viewer) async throws {
+  init(_ track: Playback.Track, viewer: Viewer, localURL: URL? = nil) async throws {
+    try viewer.checkActive()
+    if let localURL {
+      guard localURL.isFileURL, (localURL.host ?? "").isEmpty else {
+        throw ViewerError.invalidRequest
+      }
+      bytes = nil
+      item = AVPlayerItem(url: localURL)
+      return
+    }
     guard viewer.requiresToken else {
       bytes = nil
       item = AVPlayerItem(url: track.url)
       return
     }
-    let audio = try await viewer.audio(track.id, copy: copy)
-    try Task.checkCancellation()
+    let audio = try await viewer.audio(track.id, copy: track.copy)
+    try viewer.checkActive()
     guard let url = URL(string: "airsweeper-audio://local/\(UUID().uuidString).mp3") else {
       throw ViewerError.invalidRequest
     }

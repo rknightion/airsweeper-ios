@@ -27,6 +27,26 @@ private func local(_ key: String) throws -> Server {
   let audio = try await viewer.audio(call.id, range: .bytes(0...63))
   #expect(audio.data.count == 64)
   #expect(try await readyBadge(viewer) >= 0)
+  // Replacing a profile must end an already connected stream, not just future requests.
+  let retained = viewer
+  try await withThrowingTaskGroup(of: Void.self) { group in
+    group.addTask {
+      do {
+        try await retained.events { event in
+          if case .ready = event { viewer.close() }
+        }
+        Issue.record("Closed stream did not report cancellation")
+      } catch is CancellationError {
+        #expect(throws: CancellationError.self) { try retained.checkActive() }
+      }
+    }
+    group.addTask {
+      try await Task.sleep(for: .seconds(10))
+      throw ViewerError.timedOut
+    }
+    defer { group.cancelAll() }
+    _ = try await group.next()
+  }
 }
 
 @Test func redirectBoundary() async throws {

@@ -124,6 +124,7 @@ private final class NoRedirects: NSObject, URLSessionTaskDelegate {
 private final class Connection: @unchecked Sendable {
   private let lock = NSLock()
   private var session: URLSession?
+  private var streams: [ObjectIdentifier: URLSessionDataTask] = [:]
 
   init() {
     let configuration = URLSessionConfiguration.ephemeral
@@ -140,10 +141,26 @@ private final class Connection: @unchecked Sendable {
     return try await active.data(for: request)
   }
 
+  var closed: Bool { lock.withLock { session == nil } }
+
+  // Each event stream has a private parser delegate and session. Register its task before
+  // starting so a concurrent profile change either prevents it or cancels it.
+  func start(_ task: URLSessionDataTask) throws -> @Sendable () -> Void {
+    let id = ObjectIdentifier(task)
+    try lock.withLock {
+      guard session != nil else { throw CancellationError() }
+      streams[id] = task
+      task.resume()
+    }
+    return { [self] in lock.withLock { streams[id] = nil } }
+  }
+
   func close() {
     lock.withLock {
       session?.invalidateAndCancel()
       session = nil
+      for stream in streams.values { stream.cancel() }
+      streams.removeAll()
     }
   }
 
@@ -170,6 +187,18 @@ public struct Viewer: Sendable {
 
   /// Cancel outstanding requests on every copy when a profile changes.
   public func close() { connection?.close() }
+
+  /// Do not present a result prepared for a profile which has since been replaced.
+  public func checkActive() throws {
+    try Task.checkCancellation()
+    if connection?.closed == true { throw CancellationError() }
+  }
+
+  func startStream(_ task: URLSessionDataTask) throws -> @Sendable () -> Void {
+    // An injected transport must never escape to the network.
+    guard let connection else { throw ViewerError.invalidRequest }
+    return try connection.start(task)
+  }
 
   init(server: Server, token: String? = nil, transport: @escaping Transport) {
     self.server = server
@@ -218,8 +247,8 @@ public struct Viewer: Sendable {
     }
   }
 
-  func send(_ request: URLRequest, editing: Bool = false) async throws -> (Data, HTTPURLResponse) {
-    try Task.checkCancellation()
+  func authorised(_ request: URLRequest) throws -> URLRequest {
+    try checkActive()
     var request = request
     guard let url = request.url, url.scheme == server.url.scheme, url.host == server.url.host,
       url.port == server.url.port, url.user == nil, url.password == nil
@@ -230,12 +259,21 @@ public struct Viewer: Sendable {
       }
       request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
     }
-    request.timeoutInterval = url.path == "/readyz" ? 12 : 45
+    switch url.path {
+    case "/readyz": request.timeoutInterval = 12
+    case "/api/v1/events": request.timeoutInterval = 40
+    default: request.timeoutInterval = 45
+    }
+    return request
+  }
+
+  func send(_ request: URLRequest, editing: Bool = false) async throws -> (Data, HTTPURLResponse) {
+    let request = try authorised(request)
     let data: Data
     let response: URLResponse
     do {
       (data, response) = try await transport(request)
-      try Task.checkCancellation()
+      try checkActive()
     } catch {
       if Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled
       {
