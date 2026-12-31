@@ -131,7 +131,10 @@ private enum Vault {
 
   func viewer(for server: Server) -> Viewer {
     #if DEBUG
-      if ViewerFixture.selected != nil { return ViewerFixture.viewer }
+      if ViewerFixture.selected != nil {
+        return ProcessInfo.processInfo.arguments.contains("-fixture-decode")
+          ? ViewerFixture.decodeViewer : ViewerFixture.viewer
+      }
     #endif
     guard let current = profiles.current, current.address == server.url.absoluteString else {
       return Viewer(server: server)

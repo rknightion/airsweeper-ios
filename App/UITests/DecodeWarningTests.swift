@@ -1,0 +1,37 @@
+import UniformTypeIdentifiers
+import XCTest
+
+final class DecodeWarningTests: XCTestCase {
+  @MainActor func testLight() { check("light") }
+  @MainActor func testDark() { check("dark") }
+  @MainActor func testLargest() { check("largest") }
+
+  @MainActor private func check(_ style: String) {
+    let app = XCUIApplication()
+    app.launchArguments = [
+      "-fixture-\(style)", "-fixture-decode", "-AppleLanguages", "(en)", "-AppleLocale", "en_GB",
+    ]
+    app.launch()
+    defer { app.terminate() }
+    let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Test reading"))
+      .firstMatch
+    XCTAssertTrue(row.waitForExistence(timeout: 30))
+    XCTAssertTrue(row.label.contains("Unconfirmed"), "Warn on the search row")
+    capture(app, "\(style)-Unconfirmed")
+    row.tap()
+    let partial = app.descendants(matching: .any).matching(
+      NSPredicate(format: "label CONTAINS %@", "Partly decoded")
+    ).firstMatch
+    XCTAssertTrue(partial.waitForExistence(timeout: 10))
+    XCTAssertTrue(app.descendants(matching: .any)["Unconfirmed"].exists)
+    capture(app, "\(style)-Partial")
+  }
+
+  @MainActor private func capture(_ app: XCUIApplication, _ name: String) {
+    let image = XCTAttachment(
+      data: app.screenshot().pngRepresentation, uniformTypeIdentifier: UTType.png.identifier)
+    image.name = "\(name).png"
+    image.lifetime = .keepAlways
+    add(image)
+  }
+}
