@@ -7,15 +7,18 @@ final class AlertActionUITests: XCTestCase {
   @MainActor func testLargestTextAlertActions() { visit("largest") }
 
   @MainActor func testDetailRowsGrowAtLargestTextSize() {
-    let labels = ["Showing 0 examples", "Explore the underlying search"]
+    let count = "Showing 0 examples"
+    let search = "Explore the underlying search"
     var lightHeights: [CGFloat] = []
     for style in ["light", "largest"] {
       let app = launch(style)
       defer { app.terminate() }
       guard openRule(in: app) else { return }
-      for (index, label) in labels.enumerated() {
-        let row = app.descendants(matching: .any)
-          .matching(NSPredicate(format: "label == %@", label)).firstMatch
+      let rows = [
+        (count, app.staticTexts.matching(NSPredicate(format: "label == %@", count)).firstMatch),
+        (search, app.buttons.matching(NSPredicate(format: "label == %@", search)).firstMatch),
+      ]
+      for (index, (label, row)) in rows.enumerated() {
         guard reveal(row, in: app) else { return }
         let height = row.frame.height
         XCTAssertGreaterThan(height, 0, label)
@@ -75,7 +78,7 @@ final class AlertActionUITests: XCTestCase {
 
   @MainActor private func openRule(in app: XCUIApplication) -> Bool {
     guard tap(app.buttons["Alerts"], in: app) else { return false }
-    return tap(app.descendants(matching: .any)["alert-rule"].firstMatch, in: app)
+    return tap(app.buttons["alert-rule"].firstMatch, in: app)
   }
 
   @MainActor private func reveal(
