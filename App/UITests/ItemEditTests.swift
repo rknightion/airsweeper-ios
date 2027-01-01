@@ -7,10 +7,23 @@ final class ItemEditTests: XCTestCase {
   @MainActor func testLargestTextEditScreens() { visitEditors("largest") }
 
   @MainActor func testNoteCloseGrowsWithTextSize() {
+    let app = XCUIApplication()
+    addTeardownBlock {
+      await MainActor.run { app.terminate() }
+    }
     var heights: [CGFloat] = []
     for style in ["light", "largest"] {
-      let app = launch(style)
-      defer { app.terminate() }
+      if app.state != .notRunning { app.terminate() }
+      guard app.state == .notRunning else {
+        XCTFail("Cannot launch the \(style) note fixture while the previous app is running")
+        return
+      }
+      configure(app, style: style)
+      app.launch()
+      guard app.state == .runningForeground else {
+        XCTFail("The \(style) note fixture did not reach the foreground")
+        return
+      }
       guard openNotes(app), tap("Edit note", in: app) else { return }
       let close = app.buttons["Close"].firstMatch
       guard find(close, in: app) else { return }
@@ -116,18 +129,24 @@ final class ItemEditTests: XCTestCase {
 
   @MainActor private func launch(_ style: String, scenario: String? = nil) -> XCUIApplication {
     let app = XCUIApplication()
+    configure(app, style: style, scenario: scenario)
+    app.launch()
+    return app
+  }
+
+  @MainActor private func configure(
+    _ app: XCUIApplication, style: String, scenario: String? = nil
+  ) {
     app.launchArguments = [
       "-fixture-\(style)", "-fixture-edits", "-AppleLanguages", "(en)", "-AppleLocale", "en_GB",
     ]
     if let scenario { app.launchArguments.append("-edits-\(scenario)") }
     app.launchEnvironment["TZ"] = "UTC"
-    app.launch()
-    return app
   }
 
   @MainActor private func openNotes(_ app: XCUIApplication) -> Bool {
-    let call = app.descendants(matching: .any)
-      .matching(NSPredicate(format: "label CONTAINS %@", "Edit fixture call")).firstMatch
+    let call = app.buttons
+      .matching(NSPredicate(format: "label BEGINSWITH %@", "Edit fixture call\n")).firstMatch
     guard find(call, in: app) else { return false }
     call.tap()
     guard tap("Viewer notes and tags", in: app) else { return false }

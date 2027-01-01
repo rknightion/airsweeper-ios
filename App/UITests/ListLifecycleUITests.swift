@@ -5,8 +5,9 @@ final class ListLifecycleUITests: XCTestCase {
   @MainActor func testArrivalRetriesAfterFailure() {
     let app = launch("retry")
     defer { app.terminate() }
+    let arrivals = app.buttons["Show new matches (1)"]
     XCTAssertTrue(
-      label("Show new matches", in: app).waitForExistence(timeout: 55),
+      arrivals.waitForExistence(timeout: 15),
       "Arrivals should retry after a failed check")
   }
 

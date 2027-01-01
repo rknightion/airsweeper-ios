@@ -174,16 +174,24 @@ import Observation
     _ snapshot: Snapshot, query: Search, scope: Scope, viewer: Viewer, streamConnected: Bool
   ) async {
     let (search, kind) = countedQuery(query, scope: scope)
+    let pollInterval = Duration.seconds(45)
     while !Task.isCancelled && self.snapshot == snapshot {
+      let delay: Duration
       do {
         let result = try await viewer.arrivals(search, in: kind, since: snapshot.marker)
         guard !Task.isCancelled && self.snapshot == snapshot else { return }
         arrivals = result
         if streamConnected { return }
+        delay = pollInterval
       } catch {
         // Retry a failed read even on a healthy stream: there may not be another arrival hint.
+        #if DEBUG
+          delay = ListLifecycleFixture.arrivalRetryDelay ?? pollInterval
+        #else
+          delay = pollInterval
+        #endif
       }
-      do { try await Task.sleep(for: .seconds(45)) } catch { return }
+      do { try await Task.sleep(for: delay) } catch { return }
     }
   }
 
