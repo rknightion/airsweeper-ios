@@ -208,6 +208,7 @@ struct FilterSheet: View {
       FilterSectionTitle("Frequency")
     } footer: {
       Text("Leave Below empty for one frequency, or enter both ends for a range.")
+        .font(.footnote)
         .foregroundStyle(Color.primary)
         .fixedSize(horizontal: false, vertical: true)
     }
