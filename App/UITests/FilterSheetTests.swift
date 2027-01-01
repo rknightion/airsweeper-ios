@@ -2,6 +2,11 @@ import UniformTypeIdentifiers
 import XCTest
 
 final class FilterSheetTests: XCTestCase {
+  private let frequencyHints = [
+    "One frequency: leave Below empty.",
+    "Range: fill in both fields.",
+  ]
+
   @MainActor func testFrequencyKeyboardCanBeDismissed() {
     let app = launchFilters()
     let frequency = frequencyField(in: app)
@@ -53,7 +58,13 @@ final class FilterSheetTests: XCTestCase {
 
   @MainActor func testLightFilterChoices() throws { try visitChoices("light") }
   @MainActor func testDarkFilterChoices() throws { try visitChoices("dark") }
-  @MainActor func testLargestTextFilterChoices() throws { try visitChoices("largest") }
+  @MainActor func testLargestTextFilterChoices() throws {
+    let standard = launchFilters()
+    XCTAssertTrue(frequencyField(in: standard).isHittable)
+    let standardHeights = frequencyHintHeights(in: standard)
+    standard.terminate()
+    try visitChoices("largest", standardHeights: standardHeights)
+  }
 
   @MainActor func testRefusedSearchOffersSuggestedDates() {
     let app = launch("light")
@@ -81,22 +92,32 @@ final class FilterSheetTests: XCTestCase {
     XCTAssertFalse(offer.exists)
   }
 
-  @MainActor private func visitChoices(_ style: String) throws {
+  @MainActor private func visitChoices(_ style: String, standardHeights: [String: CGFloat]? = nil)
+    throws
+  {
     let app = launchFilters(style)
     defer { app.terminate() }
     XCTAssertTrue(frequencyField(in: app).isHittable)
+    let form = app.collectionViews.firstMatch
     capture(app, "\(style)-filter-sheet")
     if style == "light" {
-      let hint = app.staticTexts[
-        "Leave Below empty for one frequency, or enter both ends for a range."
-      ]
-      XCTAssertTrue(hint.exists, "The frequency guidance must remain accessible")
+      for text in frequencyHints {
+        XCTAssertTrue(
+          form.staticTexts[text].exists, "The frequency hint must be accessible: \(text)")
+      }
       XCTAssertNoThrow(try app.performAccessibilityAudit())
     }
+    if let standardHeights {
+      let largestHeights = frequencyHintHeights(in: app)
+      for text in frequencyHints {
+        if let standard = standardHeights[text], let largest = largestHeights[text] {
+          XCTAssertGreaterThan(largest, standard, "The frequency hint must grow: \(text)")
+        }
+      }
+    }
 
-    let link = app.descendants(matching: .any)["filter-choices-Signal types"].firstMatch
-    for _ in 0..<6 where !link.isHittable { app.swipeUp() }
-    guard link.isHittable else {
+    let link = form.buttons["filter-choices-Signal types"].firstMatch
+    guard revealInForm(link, in: form, attempts: 6) else {
       XCTFail("The signal type picker is not reachable")
       return
     }
@@ -131,6 +152,36 @@ final class FilterSheetTests: XCTestCase {
     clear.tap()
     XCTAssertTrue(second.waitForNonExistence(timeout: 10))
     XCTAssertEqual(app.buttons["Filters"].value as? String, "None")
+  }
+
+  @MainActor private func frequencyHintHeights(in app: XCUIApplication) -> [String: CGFloat] {
+    let form = app.collectionViews.firstMatch
+    let lower = form.textFields["Below (MHz)"].firstMatch
+    var heights: [String: CGFloat] = [:]
+    for (index, text) in frequencyHints.enumerated() {
+      if index == 1 {
+        XCTAssertTrue(revealInForm(lower, in: form), "The upper frequency input is not reachable")
+      }
+      let hint = form.staticTexts[text].firstMatch
+      guard revealInForm(hint, in: form) else {
+        XCTFail("The frequency hint must be reachable: \(text)")
+        return heights
+      }
+      heights[text] = hint.frame.height
+    }
+    return heights
+  }
+
+  @MainActor private func revealInForm(
+    _ element: XCUIElement, in form: XCUIElement, attempts: Int = 4
+  )
+    -> Bool
+  {
+    for _ in 0..<attempts {
+      if element.isHittable { return true }
+      form.swipeUp(velocity: .slow)
+    }
+    return element.isHittable
   }
 
   @MainActor private func capture(_ app: XCUIApplication, _ name: String) {
