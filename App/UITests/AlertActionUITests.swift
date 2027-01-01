@@ -11,7 +11,7 @@ final class AlertActionUITests: XCTestCase {
     let search = "Explore the underlying search"
     var lightHeights: [CGFloat] = []
     for style in ["light", "largest"] {
-      let app = launch(style)
+      guard let app = launch(style) else { return }
       defer { app.terminate() }
       guard openRule(in: app) else { return }
       let rows = [
@@ -32,7 +32,7 @@ final class AlertActionUITests: XCTestCase {
   }
 
   @MainActor private func visit(_ style: String) {
-    let app = launch(style)
+    guard let app = launch(style) else { return }
     defer { app.terminate() }
     guard openRule(in: app) else { return }
     let snooze = app.buttons["Snooze for 1 hour"]
@@ -45,13 +45,17 @@ final class AlertActionUITests: XCTestCase {
     if style == "light" { XCTAssertNoThrow(try app.performAccessibilityAudit()) }
 
     guard tap(snooze, in: app) else { return }
-    let conflict = app.descendants(matching: .any).matching(
-      NSPredicate(format: "label BEGINSWITH %@", "The alert changed in the viewer")
-    ).firstMatch
+    guard app.navigationBars["Updated example arrival"].waitForExistence(timeout: 15) else {
+      XCTFail("The updated alert did not load after the conflict")
+      return
+    }
+    let conflict = app.staticTexts["alert-action-notice"].firstMatch
     guard reveal(conflict, in: app, towardsTop: true) else { return }
-    XCTAssertTrue(app.navigationBars["Updated example arrival"].waitForExistence(timeout: 15))
+    XCTAssertEqual(
+      conflict.label, "The alert changed in the viewer. Review the latest rule before trying again."
+    )
     let endSnooze = app.buttons["End snooze"]
-    // At the largest size the conflict notice pushes the action rows out of the lazy list.
+    // At the largest size the conflict notice can push the action rows off-screen.
     guard reveal(snooze, in: app) else { return }
     XCTAssertFalse(endSnooze.exists, "The stale action must not be replayed")
 
@@ -65,14 +69,29 @@ final class AlertActionUITests: XCTestCase {
     XCTAssertTrue(mark.waitForNonExistence(timeout: 15))
   }
 
-  @MainActor private func launch(_ style: String) -> XCUIApplication {
+  @MainActor private func launch(_ style: String) -> XCUIApplication? {
     let app = XCUIApplication()
+    // Register cleanup before XCTest can stop the test inside launch().
+    addTeardownBlock {
+      await MainActor.run {
+        if app.state != .notRunning { app.terminate() }
+      }
+    }
     app.launchArguments = [
       "-fixture-\(style)", "-alert-action-fixture", "-AppleLanguages", "(en)", "-AppleLocale",
       "en_GB",
     ]
     app.launchEnvironment["TZ"] = "UTC"
+    if app.state != .notRunning { app.terminate() }
+    guard app.state == .notRunning else {
+      XCTFail("Cannot launch the \(style) alert fixture while the previous app is running")
+      return nil
+    }
     app.launch()
+    guard app.state == .runningForeground else {
+      XCTFail("The \(style) alert fixture did not reach the foreground")
+      return nil
+    }
     return app
   }
 

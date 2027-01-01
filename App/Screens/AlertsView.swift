@@ -102,7 +102,13 @@ private struct AlertRuleView: View {
       // instead of letting a lazy List discard them when they move beyond the viewport.
       VStack(alignment: .leading, spacing: 16) {
         ReadStatus(state: state) { work.send(()) }
-        if let notice { Label(notice, systemImage: "exclamationmark.triangle") }
+        if let notice {
+          HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: "exclamationmark.triangle")
+            detailText(Text(notice))
+              .accessibilityIdentifier("alert-action-notice")
+          }
+        }
         if working && !state.loading { ProgressView("Saving alert") }
         if let rule {
           ruleDetails(rule)
