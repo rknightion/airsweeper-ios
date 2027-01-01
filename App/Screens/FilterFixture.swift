@@ -6,16 +6,16 @@
   #endif
 
   enum FilterFixture {
-    static func response(to url: URL) -> (Data, URLResponse)? {
+    static func response(to url: URL) async -> (Data, URLResponse)? {
       guard ProcessInfo.processInfo.arguments.contains("-fixture-filters"),
-        let fixture = payload(url),
+        let fixture = await payload(url),
         let response = HTTPURLResponse(
           url: url, statusCode: fixture.status, httpVersion: nil, headerFields: nil)
       else { return nil }
       return (Data(fixture.body.utf8), response)
     }
 
-    private static func payload(_ url: URL) -> (status: Int, body: String)? {
+    private static func payload(_ url: URL) async -> (status: Int, body: String)? {
       let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
       switch url.path {
       case "/api/v1/search/choices":
@@ -44,6 +44,18 @@
           #"{"tags":[{"id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa","name":"Example tag","items":2}],"writable":false}"#
         )
       case "/api/v1/day":
+        let arguments = ProcessInfo.processInfo.arguments
+        if arguments.contains("-fixture-day-pending") {
+          // Return the invented reply only after cancellation, like a slow transport.
+          let pending = AsyncStream<Void> { _ in }
+          for await _ in pending {}
+        }
+        if arguments.contains("-fixture-day-retry"), await DayRetry.shared.failFirst() {
+          return (
+            503,
+            #"{"error":{"code":"busy","message":"Example viewer is busy","retry":true}}"#
+          )
+        }
         return (
           200,
           #"{"date":"2025-01-02","calendar":["2025-01-02"],"from":"2025-01-02T00:00:00Z","to":"2025-01-03T00:00:00Z","loading":true,"history":0,"state":"pending"}"#
@@ -75,6 +87,16 @@
           """
         )
       default: return nil
+      }
+    }
+
+    private actor DayRetry {
+      static let shared = DayRetry()
+      private var failed = false
+
+      func failFirst() -> Bool {
+        defer { failed = true }
+        return !failed
       }
     }
   }

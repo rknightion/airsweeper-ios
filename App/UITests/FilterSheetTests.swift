@@ -66,6 +66,65 @@ final class FilterSheetTests: XCTestCase {
     try visitChoices("largest", standardHeights: standardHeights)
   }
 
+  @MainActor func testLatestDayBlocksApplyWhilePending() {
+    let app = launchFilters(arguments: ["-fixture-day-pending"])
+    defer { app.terminate() }
+    let form = app.collectionViews.firstMatch
+    let latest = form.buttons["Latest recorded day"].firstMatch
+    guard revealInForm(latest, in: form, attempts: 6) else {
+      return XCTFail("The latest recorded day button is not reachable")
+    }
+    latest.tap()
+    let pending = form.descendants(matching: .any)["Finding the latest recorded day"].firstMatch
+    guard pending.waitForExistence(timeout: 10) else {
+      return XCTFail("Missing latest-day progress")
+    }
+    let apply = app.buttons["Apply"]
+    XCTAssertFalse(apply.isEnabled, "Apply must wait for the latest recorded day")
+    XCTAssertTrue(app.buttons["Cancel"].isEnabled)
+
+    let from = form.switches["From"].firstMatch
+    guard revealInForm(from, in: form) else { return XCTFail("The From control is not reachable") }
+    from.tap()
+    XCTAssertTrue(pending.waitForNonExistence(timeout: 10), "Manual dates supersede the lookup")
+    XCTAssertTrue(apply.isEnabled, "The explicit date must be ready to apply")
+    XCTAssertEqual(from.value as? String, "1")
+    let before = form.switches["Before"].firstMatch
+    guard revealInForm(before, in: form) else {
+      return XCTFail("The Before control is not reachable")
+    }
+    XCTAssertEqual(before.value as? String, "0", "The cancelled reply must not set an end date")
+  }
+
+  @MainActor func testLatestDayCanRetryAfterFailure() {
+    let app = launchFilters(arguments: ["-fixture-day-retry"])
+    defer { app.terminate() }
+    let form = app.collectionViews.firstMatch
+    let latest = form.buttons["Latest recorded day"].firstMatch
+    guard revealInForm(latest, in: form, attempts: 6) else {
+      return XCTFail("The latest recorded day button is not reachable")
+    }
+    latest.tap()
+    let problem = form.staticTexts["The latest day is unavailable. You can still choose dates."]
+    XCTAssertTrue(problem.waitForExistence(timeout: 10))
+    let apply = app.buttons["Apply"]
+    XCTAssertTrue(apply.isEnabled, "A failed lookup must release Apply")
+    XCTAssertTrue(latest.isEnabled, "A failed lookup must allow retry")
+    latest.tap()
+    let enabled = XCTNSPredicateExpectation(
+      predicate: NSPredicate(format: "enabled == YES"), object: apply)
+    guard XCTWaiter.wait(for: [enabled], timeout: 10) == .completed else {
+      return XCTFail("Apply did not become enabled after retry")
+    }
+    XCTAssertFalse(problem.exists)
+    apply.tap()
+    let chip = app.collectionViews.firstMatch.buttons.matching(
+      NSPredicate(
+        format: "label BEGINSWITH %@ AND label CONTAINS %@", "Remove From ", " to before ")
+    ).firstMatch
+    XCTAssertTrue(app.revealResult(chip), "The retry must apply both recording-day bounds")
+  }
+
   @MainActor func testRefusedSearchOffersSuggestedDates() {
     let app = launch("light")
     let search = app.searchFields.firstMatch
@@ -192,18 +251,21 @@ final class FilterSheetTests: XCTestCase {
     add(image)
   }
 
-  @MainActor private func launch(_ style: String) -> XCUIApplication {
+  @MainActor private func launch(_ style: String, arguments: [String] = []) -> XCUIApplication {
     let app = XCUIApplication()
-    app.launchArguments = [
-      "-fixture-\(style)", "-fixture-filters", "-AppleLanguages", "(en)", "-AppleLocale", "en_GB",
-    ]
+    app.launchArguments =
+      [
+        "-fixture-\(style)", "-fixture-filters", "-AppleLanguages", "(en)", "-AppleLocale", "en_GB",
+      ] + arguments
     app.launchEnvironment["TZ"] = "UTC"
     app.launch()
     return app
   }
 
-  @MainActor private func launchFilters(_ style: String = "light") -> XCUIApplication {
-    let app = launch(style)
+  @MainActor private func launchFilters(_ style: String = "light", arguments: [String] = [])
+    -> XCUIApplication
+  {
+    let app = launch(style, arguments: arguments)
     let filters = app.buttons["Filters"]
     XCTAssertTrue(filters.waitForExistence(timeout: 30))
     filters.tap()
