@@ -25,8 +25,8 @@ final class ItemEditTests: XCTestCase {
         return
       }
       guard openNotes(app), tap("Edit note", in: app) else { return }
-      let close = app.buttons["Close"].firstMatch
-      guard find(close, in: app) else { return }
+      let close = app.buttons["viewer-edit-close"].firstMatch
+      guard find(close, in: app, named: "Close") else { return }
       heights.append(close.frame.height)
     }
     XCTAssertGreaterThan(
@@ -105,14 +105,17 @@ final class ItemEditTests: XCTestCase {
       ("viewer-name-radio-0", "Name radio", "radio"),
       ("viewer-name-talkgroup-1", "Name talkgroup", "talkgroup"),
     ] {
+      if photo == "radio" { app.swipeUp(velocity: .slow) }
       guard tap(button, in: app) else { return }
-      XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 10), title)
+      let editor = app.navigationBars[title]
+      XCTAssertTrue(editor.waitForExistence(timeout: 10), title)
       capture(app, "\(style)-edits-\(photo)")
       if style == "light" && photo == "note" {
         XCTAssertNoThrow(try app.performAccessibilityAudit())
       }
-      guard tap("Close", in: app) else { return }
+      guard tap("viewer-edit-close", in: app) else { return }
       XCTAssertTrue(app.navigationBars["Notes and tags"].waitForExistence(timeout: 10))
+      XCTAssertFalse(editor.exists, "\(title) did not close")
     }
     // At the largest text size, history is below the name editors in the lazy list.
     if style == "largest" { app.swipeUp() }
@@ -145,7 +148,7 @@ final class ItemEditTests: XCTestCase {
   }
 
   @MainActor private func openNotes(_ app: XCUIApplication) -> Bool {
-    let call = app.buttons
+    let call = app.collectionViews.firstMatch.buttons
       .matching(NSPredicate(format: "label BEGINSWITH %@", "Edit fixture call\n")).firstMatch
     guard find(call, in: app) else { return false }
     call.tap()

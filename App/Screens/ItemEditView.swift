@@ -197,6 +197,7 @@ struct EditSheetClose: View {
           .frame(maxWidth: .infinity, alignment: .leading)
           .padding(.vertical, 4)
       }
+      .accessibilityIdentifier("viewer-edit-close")
       .disabled(disabled)
     }
   }
