@@ -105,6 +105,7 @@ final class ItemEditTests: XCTestCase {
       ("viewer-name-radio-0", "Name radio", "radio"),
       ("viewer-name-talkgroup-1", "Name talkgroup", "talkgroup"),
     ] {
+      if photo == "radio" { app.swipeUp(velocity: .slow) }
       guard tap(button, in: app) else { return }
       let editor = app.navigationBars[title]
       XCTAssertTrue(editor.waitForExistence(timeout: 10), title)
