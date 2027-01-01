@@ -97,7 +97,10 @@ final class ItemEditTests: XCTestCase {
   @MainActor private func visitEditors(_ style: String) {
     let app = launch(style)
     defer { app.terminate() }
-    guard openNotes(app), find(app.buttons["Edit note"], in: app) else { return }
+    guard openNotes(app) else { return }
+    let editNote = app.collectionViews.firstMatch.buttons
+      .matching(NSPredicate(format: "label == %@", "Edit note")).firstMatch
+    guard find(editNote, in: app, named: "Edit note") else { return }
     capture(app, "\(style)-edits-notes")
     for (button, title, photo) in [
       ("Edit note", "Edit note", "note"), ("Add tag", "Add tag", "tag"),
@@ -105,8 +108,13 @@ final class ItemEditTests: XCTestCase {
       ("viewer-name-radio-0", "Name radio", "radio"),
       ("viewer-name-talkgroup-1", "Name talkgroup", "talkgroup"),
     ] {
-      if photo == "radio" { app.swipeUp(velocity: .slow) }
-      guard tap(button, in: app) else { return }
+      if photo == "note" {
+        // The initial screenshot already follows a reachability check for this button.
+        editNote.tap()
+      } else {
+        if photo == "radio" { app.swipeUp(velocity: .slow) }
+        guard tap(button, in: app) else { return }
+      }
       let editor = app.navigationBars[title]
       XCTAssertTrue(editor.waitForExistence(timeout: 10), title)
       capture(app, "\(style)-edits-\(photo)")
