@@ -135,29 +135,27 @@ final class ListLifecycleUITests: XCTestCase {
     let count = "Counting matches · 1 so far"
     let latest = "Latest recording day"
     let noAlerts = "No alerts"
-    // Resolve the count directly. Walking collection cells and matching their labels can
-    // stall a single XCTest snapshot well beyond the wait timeout, even with one result.
-    let provisional = app.staticTexts["results-count"].firstMatch
+    // Match both in one existence query. Reading the label separately forces another
+    // accessibility snapshot, whose retries can outlast the wait timeout.
+    let provisional = app.staticTexts.matching(
+      NSPredicate(format: "identifier == %@ AND label == %@", "results-count", count)
+    ).firstMatch
     let emptyInbox = app.staticTexts
       .matching(NSPredicate(format: "label BEGINSWITH %@", noAlerts)).firstMatch
+    // Leave the launch list before querying its rows. Loading Day first gives Search
+    // a real disappear/appear cycle and exercises its interrupted count on return.
     for (tab, text, content) in [
+      ("Day", latest, app.buttons[latest].firstMatch),
       ("Search", count, provisional),
       ("Calls", count, provisional),
-      ("Day", latest, app.buttons[latest].firstMatch),
       ("Alerts", noAlerts, emptyInbox),
     ] {
-      if tab != "Search" {
-        let button = app.buttons.matching(identifier: tab).firstMatch
-        guard button.waitForExistence(timeout: 15) else { return XCTFail("Missing \(tab) tab") }
-        button.tap()
-      }
-      // Search and Calls share an identifier. Confirm the screen first, then give the
-      // asynchronous count its own wait to change from the initial loaded total.
+      let button = app.buttons.matching(identifier: tab).firstMatch
+      guard button.waitForExistence(timeout: 15) else { return XCTFail("Missing \(tab) tab") }
+      button.tap()
+      // Search and Calls share the same count. Confirm the selected screen first.
       let onTab = app.navigationBars[tab].firstMatch.waitForExistence(timeout: 15)
       let appeared = onTab && content.waitForExistence(timeout: 15)
-      if appeared && text == count {
-        XCTAssertTrue(content.wait(for: \.label, toEqual: count, timeout: 15), "\(tab): \(count)")
-      }
       let attachment = XCTAttachment(
         data: app.screenshot().pngRepresentation, uniformTypeIdentifier: UTType.png.identifier)
       attachment.name = "\(style)-lists-\(tab).png"
