@@ -22,6 +22,9 @@
         let response = HTTPURLResponse(
           url: url, statusCode: 200, httpVersion: nil, headerFields: nil)
       else { throw ViewerError.invalidRequest }
+      if let reply = await ConversationFixture.response(for: url) {
+        return (Data(reply.utf8), response)
+      }
       if let reply = try guideResponse(for: url) { return reply }
       if let reply = try await ListLifecycleFixture.shared.reply(to: url) { return reply }
       if let reply = FilterFixture.response(to: url) { return reply }

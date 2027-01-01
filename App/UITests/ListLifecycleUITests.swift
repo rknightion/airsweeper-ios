@@ -5,8 +5,9 @@ final class ListLifecycleUITests: XCTestCase {
   @MainActor func testArrivalRetriesAfterFailure() {
     let app = launch("retry")
     defer { app.terminate() }
+    let arrivals = app.buttons["Show new matches (1)"]
     XCTAssertTrue(
-      label("Show new matches", in: app).waitForExistence(timeout: 55),
+      arrivals.waitForExistence(timeout: 15),
       "Arrivals should retry after a failed check")
   }
 
@@ -135,31 +136,27 @@ final class ListLifecycleUITests: XCTestCase {
     let count = "Counting matches · 1 so far"
     let latest = "Latest recording day"
     let noAlerts = "No alerts"
-    // SwiftUI List exposes collection cells. Keep accessibility reads inside the visible tab's
-    // list rows, and only inspect the count label after matching the row's stable identifier.
-    let rows = app.collectionViews.firstMatch.children(matching: .cell)
-    let provisional = rows.staticTexts.matching(
+    // Match both in one existence query. Reading the label separately forces another
+    // accessibility snapshot, whose retries can outlast the wait timeout.
+    let provisional = app.staticTexts.matching(
       NSPredicate(format: "identifier == %@ AND label == %@", "results-count", count)
     ).firstMatch
-    let emptyInbox = rows.staticTexts
+    let emptyInbox = app.staticTexts
       .matching(NSPredicate(format: "label BEGINSWITH %@", noAlerts)).firstMatch
+    // Leave the launch list before querying its rows. Loading Day first gives Search
+    // a real disappear/appear cycle and exercises its interrupted count on return.
     for (tab, text, content) in [
+      ("Day", latest, app.buttons[latest].firstMatch),
       ("Search", count, provisional),
       ("Calls", count, provisional),
-      ("Day", latest, rows.buttons[latest].firstMatch),
       ("Alerts", noAlerts, emptyInbox),
     ] {
-      if tab != "Search" {
-        let button = app.buttons.matching(identifier: tab).firstMatch
-        guard button.waitForExistence(timeout: 15) else { return XCTFail("Missing \(tab) tab") }
-        button.tap()
-      }
-      // Search and Calls share a count label. Wait for the new screen before looking for it.
-      let timeout: TimeInterval = 15
-      let deadline = ProcessInfo.processInfo.systemUptime + timeout
-      let onTab = app.navigationBars[tab].firstMatch.waitForExistence(timeout: timeout)
-      let remaining = max(0, deadline - ProcessInfo.processInfo.systemUptime)
-      let appeared = onTab && content.waitForExistence(timeout: remaining)
+      let button = app.buttons.matching(identifier: tab).firstMatch
+      guard button.waitForExistence(timeout: 15) else { return XCTFail("Missing \(tab) tab") }
+      button.tap()
+      // Search and Calls share the same count. Confirm the selected screen first.
+      let onTab = app.navigationBars[tab].firstMatch.waitForExistence(timeout: 15)
+      let appeared = onTab && content.waitForExistence(timeout: 15)
       let attachment = XCTAttachment(
         data: app.screenshot().pngRepresentation, uniformTypeIdentifier: UTType.png.identifier)
       attachment.name = "\(style)-lists-\(tab).png"
