@@ -126,8 +126,8 @@ final class ItemEditTests: XCTestCase {
   }
 
   @MainActor private func openNotes(_ app: XCUIApplication) -> Bool {
-    let call = app.descendants(matching: .any)
-      .matching(NSPredicate(format: "label CONTAINS %@", "Edit fixture call")).firstMatch
+    let call = app.buttons
+      .matching(NSPredicate(format: "label BEGINSWITH %@", "Edit fixture call\n")).firstMatch
     guard find(call, in: app) else { return false }
     call.tap()
     guard tap("Viewer notes and tags", in: app) else { return false }
