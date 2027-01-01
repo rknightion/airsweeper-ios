@@ -93,13 +93,15 @@ final class ItemEditTests: XCTestCase {
       ("viewer-name-talkgroup-1", "Name talkgroup", "talkgroup"),
     ] {
       guard tap(button, in: app) else { return }
-      XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 10), title)
+      let editor = app.navigationBars[title]
+      XCTAssertTrue(editor.waitForExistence(timeout: 10), title)
       capture(app, "\(style)-edits-\(photo)")
       if style == "light" && photo == "note" {
         XCTAssertNoThrow(try app.performAccessibilityAudit())
       }
       guard tap("Close", in: app) else { return }
       XCTAssertTrue(app.navigationBars["Notes and tags"].waitForExistence(timeout: 10))
+      XCTAssertFalse(editor.exists, "\(title) did not close")
     }
     // At the largest text size, history is below the name editors in the lazy list.
     if style == "largest" { app.swipeUp() }
