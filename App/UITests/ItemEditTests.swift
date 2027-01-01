@@ -7,10 +7,21 @@ final class ItemEditTests: XCTestCase {
   @MainActor func testLargestTextEditScreens() { visitEditors("largest") }
 
   @MainActor func testNoteCloseGrowsWithTextSize() {
+    let app = XCUIApplication()
+    addTeardownBlock { @MainActor in app.terminate() }
     var heights: [CGFloat] = []
-    for style in ["light", "largest"] {
-      let app = launch(style)
-      defer { app.terminate() }
+    for (index, style) in ["light", "largest"].enumerated() {
+      if index > 0 { app.terminate() }
+      guard app.state == .notRunning else {
+        XCTFail("Cannot launch the \(style) note fixture while the previous app is running")
+        return
+      }
+      configure(app, style: style)
+      app.launch()
+      guard app.state == .runningForeground else {
+        XCTFail("The \(style) note fixture did not reach the foreground")
+        return
+      }
       guard openNotes(app), tap("Edit note", in: app) else { return }
       let close = app.buttons["Close"].firstMatch
       guard find(close, in: app) else { return }
@@ -116,13 +127,19 @@ final class ItemEditTests: XCTestCase {
 
   @MainActor private func launch(_ style: String, scenario: String? = nil) -> XCUIApplication {
     let app = XCUIApplication()
+    configure(app, style: style, scenario: scenario)
+    app.launch()
+    return app
+  }
+
+  @MainActor private func configure(
+    _ app: XCUIApplication, style: String, scenario: String? = nil
+  ) {
     app.launchArguments = [
       "-fixture-\(style)", "-fixture-edits", "-AppleLanguages", "(en)", "-AppleLocale", "en_GB",
     ]
     if let scenario { app.launchArguments.append("-edits-\(scenario)") }
     app.launchEnvironment["TZ"] = "UTC"
-    app.launch()
-    return app
   }
 
   @MainActor private func openNotes(_ app: XCUIApplication) -> Bool {

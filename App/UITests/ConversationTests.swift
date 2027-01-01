@@ -3,8 +3,7 @@ import XCTest
 
 final class ConversationTests: XCTestCase {
   @MainActor func testReturnWhilePlayConversationIsLoading() {
-    let app = openConversation("light", stalled: true)
-    defer { app.terminate() }
+    guard let app = openConversation("light", stalled: true) else { return }
     let play = app.buttons["Play conversation"]
     XCTAssertTrue(play.waitForExistence(timeout: 10))
     play.tap()
@@ -30,8 +29,7 @@ final class ConversationTests: XCTestCase {
   @MainActor func testConversationLargestText() { captureConversation("largest") }
 
   @MainActor private func captureConversation(_ style: String) {
-    let app = openConversation(style)
-    defer { app.terminate() }
+    guard let app = openConversation(style) else { return }
     XCTAssertTrue(row("2 receptions folded", in: app).waitForExistence(timeout: 10))
     XCTAssertTrue(row("Voice label: Voice A", in: app).exists)
     XCTAssertTrue(row("Length: 3 s", in: app).exists)
@@ -70,18 +68,31 @@ final class ConversationTests: XCTestCase {
   }
 
   @MainActor private func openConversation(_ style: String, stalled: Bool = false)
-    -> XCUIApplication
+    -> XCUIApplication?
   {
     let app = XCUIApplication()
+    // XCTest can halt the test inside launch(), before a caller could register cleanup.
+    addTeardownBlock { @MainActor in app.terminate() }
     app.launchArguments = [
       "-fixture-\(style)", "-fixture-conversation", "-AppleLanguages", "(en)",
       "-AppleLocale", "en_GB",
     ]
     if stalled { app.launchArguments.append("-fixture-conversation-stalled") }
     app.launchEnvironment["TZ"] = "UTC"
+    guard app.state == .notRunning else {
+      XCTFail("Cannot launch the \(style) conversation fixture while the previous app is running")
+      return nil
+    }
     app.launch()
+    guard app.state == .runningForeground else {
+      XCTFail("The \(style) conversation fixture did not reach the foreground")
+      return nil
+    }
     let result = row("Conversation example", in: app)
-    XCTAssertTrue(result.waitForExistence(timeout: 20))
+    guard result.waitForExistence(timeout: 20) else {
+      XCTFail("Missing the \(style) conversation fixture search result")
+      return nil
+    }
     result.tap()
     let link = app.buttons["Conversation"]
     if !link.isHittable { app.swipeUp() }
