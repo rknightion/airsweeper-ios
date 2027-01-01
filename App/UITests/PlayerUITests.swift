@@ -14,16 +14,16 @@ final class PlayerUITests: XCTestCase {
     app.launch()
     defer { app.terminate() }
     let open = app.buttons["Open player"]
-    XCTAssertTrue(open.waitForExistence(timeout: 30))
+    XCTAssertTrue(open.appears(within: 30))
     let pause = app.buttons["Pause"]
     XCTAssertTrue(pause.wait(for: \.isEnabled, toEqual: true, timeout: 10))
     pause.tap()
-    XCTAssertTrue(app.buttons["Play"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.buttons["Play"].appears(within: 5))
     XCTAssertLessThanOrEqual(open.frame.maxY, app.buttons["Saved"].frame.minY)
     capture(app, "\(style)-mini")
     open.tap()
     let second = app.buttons["Second part"]
-    XCTAssertTrue(second.waitForExistence(timeout: 10))
+    XCTAssertTrue(second.appears(within: 10))
     XCTAssertTrue(open.waitForNonExistence(timeout: 5), "Mini player remains accessible")
     XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label == 'Next call'")).count, 1)
     XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label == 'Stop'")).count, 1)
@@ -44,14 +44,14 @@ final class PlayerUITests: XCTestCase {
       XCTAssertNotEqual(remaining.label, initialRemaining)
       XCTAssertEqual(position.value as? String, elapsed.label)
       second.tap()
-      XCTAssertTrue(app.buttons["Pause"].waitForExistence(timeout: 5))
+      XCTAssertTrue(app.buttons["Pause"].appears(within: 5))
       XCTAssertTrue(second.wait(for: \.isSelected, toEqual: true, timeout: 5))
       app.buttons["player.full.next"].tap()
       let previous = app.buttons["Previous call"]
       XCTAssertTrue(previous.wait(for: \.isEnabled, toEqual: true, timeout: 5))
       previous.tap()
       app.buttons["player.full.done"].tap()
-      XCTAssertTrue(open.waitForExistence(timeout: 5))
+      XCTAssertTrue(open.appears(within: 5))
       app.buttons["player.mini.stop"].tap()
       XCTAssertTrue(open.waitForNonExistence(timeout: 5))
     } else {

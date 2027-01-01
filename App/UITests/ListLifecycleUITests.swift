@@ -7,46 +7,46 @@ final class ListLifecycleUITests: XCTestCase {
     defer { app.terminate() }
     let arrivals = app.buttons["Show new matches (1)"]
     XCTAssertTrue(
-      arrivals.waitForExistence(timeout: 15),
+      arrivals.appears(within: 15),
       "Arrivals should retry after a failed check")
   }
 
   @MainActor func testContinueAnEmptyPage() {
     let app = launch("continue")
     defer { app.terminate() }
-    XCTAssertTrue(label("Test call", in: app).waitForExistence(timeout: 10))
-    XCTAssertTrue(label("2 matches", in: app).waitForExistence(timeout: 10))
+    XCTAssertTrue(label("Test call", in: app).appears(within: 10))
+    XCTAssertTrue(label("2 matches", in: app).appears(within: 10))
   }
 
   @MainActor func testStopAndResumeAnEmptyPage() {
     let app = launch("stop")
     defer { app.terminate() }
     let stop = app.buttons["Stop"]
-    guard stop.waitForExistence(timeout: 10) else { return XCTFail("Missing Stop for empty page") }
+    guard stop.appears(within: 10) else { return XCTFail("Missing Stop for empty page") }
     stop.tap()
     XCTAssertFalse(label("Test call", in: app).exists)
     let resume = app.buttons["Load more"]
-    guard resume.waitForExistence(timeout: 5) else { return XCTFail("Missing manual continuation") }
+    guard resume.appears(within: 5) else { return XCTFail("Missing manual continuation") }
     resume.tap()
-    XCTAssertTrue(label("Test call", in: app).waitForExistence(timeout: 10))
+    XCTAssertTrue(label("Test call", in: app).appears(within: 10))
   }
 
   @MainActor func testExpiredListCanRestart() {
     let app = launch("expiry")
     defer { app.terminate() }
     let retry = app.buttons["Try again"]
-    guard retry.waitForExistence(timeout: 10) else {
+    guard retry.appears(within: 10) else {
       return XCTFail("Missing expired list recovery")
     }
     XCTAssertTrue(label("This list expired", in: app).exists)
     retry.tap()
-    XCTAssertTrue(label("Fresh example", in: app).waitForExistence(timeout: 10))
+    XCTAssertTrue(label("Fresh example", in: app).appears(within: 10))
   }
 
   @MainActor func testPositionSurvivesRefreshAndReturningFromAnItem() {
     let app = launch("position")
     defer { app.terminate() }
-    XCTAssertTrue(label("Example row 1", in: app).waitForExistence(timeout: 10))
+    XCTAssertTrue(label("Example row 1", in: app).appears(within: 10))
     let original = label("Example row 21", in: app)
     for _ in 0..<12 {
       if original.isHittable { break }
@@ -55,25 +55,25 @@ final class ListLifecycleUITests: XCTestCase {
     guard original.isHittable else { return XCTFail("The next page did not appear near the end") }
     app.buttons["Refresh"].tap()
     let updated = label("Updated row 21", in: app)
-    XCTAssertTrue(updated.waitForExistence(timeout: 10))
+    XCTAssertTrue(updated.appears(within: 10))
     guard updated.isHittable else { return XCTFail("Refreshing lost the visible rows") }
     updated.tap()
     let detail = app.navigationBars["Example detail"]
-    guard detail.waitForExistence(timeout: 10) else { return XCTFail("Missing item detail") }
+    guard detail.appears(within: 10) else { return XCTFail("Missing item detail") }
     detail.buttons.firstMatch.tap()
-    XCTAssertTrue(updated.waitForExistence(timeout: 10))
+    XCTAssertTrue(updated.appears(within: 10))
     XCTAssertTrue(updated.isHittable, "Back should restore the visible rows")
   }
 
   @MainActor func testOffscreenSearchIgnoresArrivalHints() {
     let app = launch("visibility")
     defer { app.terminate() }
-    XCTAssertTrue(label("Show new matches", in: app).waitForExistence(timeout: 10))
+    XCTAssertTrue(label("Show new matches", in: app).appears(within: 10))
     let day = app.buttons["Day"].firstMatch
-    guard day.waitForExistence(timeout: 10) else { return XCTFail("Missing Day tab") }
+    guard day.appears(within: 10) else { return XCTFail("Missing Day tab") }
     day.tap()
     let pending = label("preparing this day", in: app)
-    XCTAssertTrue(pending.waitForExistence(timeout: 10))
+    XCTAssertTrue(pending.appears(within: 10))
     // Allow multiple arrival hints to reach the app while Search is not the selected tab.
     let premature = XCTNSPredicateExpectation(predicate: NSPredicate(value: false), object: nil)
     XCTAssertEqual(XCTWaiter.wait(for: [premature], timeout: 3), .timedOut)
@@ -82,7 +82,7 @@ final class ListLifecycleUITests: XCTestCase {
         forDuration: 0.1,
         thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85)))
     XCTAssertTrue(
-      label("No recordings this day", in: app).waitForExistence(timeout: 10),
+      label("No recordings this day", in: app).appears(within: 10),
       "Pull to refresh should succeed without an offscreen arrivals check")
   }
 
@@ -90,23 +90,23 @@ final class ListLifecycleUITests: XCTestCase {
     let app = launch("alerts-revisit")
     defer { app.terminate() }
     let alerts = app.buttons["Alerts"].firstMatch
-    guard alerts.waitForExistence(timeout: 15) else { return XCTFail("Missing Alerts tab") }
+    guard alerts.appears(within: 15) else { return XCTFail("Missing Alerts tab") }
     alerts.tap()
-    guard label("No alerts", in: app).waitForExistence(timeout: 10) else {
+    guard label("No alerts", in: app).appears(within: 10) else {
       return XCTFail("The first Alerts visit should show the empty inbox")
     }
     app.buttons["Day"].firstMatch.tap()
-    guard label("Latest recording day", in: app).waitForExistence(timeout: 10) else {
+    guard label("Latest recording day", in: app).appears(within: 10) else {
       return XCTFail("Missing Day content")
     }
     alerts.tap()
-    guard label("New rule after tab return", in: app).waitForExistence(timeout: 10) else {
+    guard label("New rule after tab return", in: app).appears(within: 10) else {
       return XCTFail("Alerts should refresh when returning to the tab")
     }
     XCUIDevice.shared.press(.home)
     app.activate()
     XCTAssertTrue(
-      label("New rule after foreground", in: app).waitForExistence(timeout: 10),
+      label("New rule after foreground", in: app).appears(within: 10),
       "Alerts should refresh when the app returns to the foreground")
   }
 
@@ -152,11 +152,11 @@ final class ListLifecycleUITests: XCTestCase {
       ("Alerts", noAlerts, emptyInbox),
     ] {
       let button = app.buttons.matching(identifier: tab).firstMatch
-      guard button.waitForExistence(timeout: 15) else { return XCTFail("Missing \(tab) tab") }
+      guard button.appears(within: 15) else { return XCTFail("Missing \(tab) tab") }
       button.tap()
       // Search and Calls share the same count. Confirm the selected screen first.
-      let onTab = app.navigationBars[tab].firstMatch.waitForExistence(timeout: 15)
-      let appeared = onTab && content.waitForExistence(timeout: 15)
+      let onTab = app.navigationBars[tab].firstMatch.appears(within: 15)
+      let appeared = onTab && content.appears(within: 15)
       let attachment = XCTAttachment(
         data: app.screenshot().pngRepresentation, uniformTypeIdentifier: UTType.png.identifier)
       attachment.name = "\(style)-lists-\(tab).png"

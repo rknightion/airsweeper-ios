@@ -34,7 +34,7 @@ final class AlertActionUITests: XCTestCase {
   @MainActor private func visit(_ style: String) {
     guard let app = launch(style), openRule(in: app) else { return }
     if style == "largest" {
-      guard app.navigationBars["Example arrival"].waitForExistence(timeout: 15) else {
+      guard app.navigationBars["Example arrival"].appears(within: 15) else {
         XCTFail("The alert rule title did not load")
         return
       }
@@ -50,7 +50,7 @@ final class AlertActionUITests: XCTestCase {
     if style == "light" { XCTAssertNoThrow(try app.performAccessibilityAudit()) }
 
     guard tap(snooze, in: app) else { return }
-    guard app.navigationBars["Updated example arrival"].waitForExistence(timeout: 15) else {
+    guard app.navigationBars["Updated example arrival"].appears(within: 15) else {
       XCTFail("The updated alert did not load after the conflict")
       return
     }
@@ -147,6 +147,8 @@ final class AlertActionUITests: XCTestCase {
   }
 
   @MainActor private func waitUntilEnabled(_ element: XCUIElement) -> Bool {
+    // The expectation first polls after about a second.
+    if element.exists && element.isEnabled { return true }
     let enabled = XCTNSPredicateExpectation(
       predicate: NSPredicate(format: "enabled == YES"), object: element)
     guard XCTWaiter.wait(for: [enabled], timeout: 10) == .completed else {

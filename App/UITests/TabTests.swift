@@ -23,7 +23,7 @@ final class TabTests: XCTestCase {
 
     // The test host and UI app launch separately. Record the fixture app's initial hierarchy
     // before any navigation, even when the operating system exposes no tab bar container.
-    let ready = app.buttons["Saved"].waitForExistence(timeout: 30)
+    let ready = app.buttons["Saved"].appears(within: 30)
     print("Initial \(style) fixture accessibility hierarchy:\n\(app.debugDescription)")
     guard ready else {
       capture(app, "\(style)-launch-failure")
@@ -51,7 +51,7 @@ final class TabTests: XCTestCase {
       targets[0].tap()
       let content = app.descendants(matching: .any)
         .matching(NSPredicate(format: "label CONTAINS %@", loaded)).firstMatch
-      let appeared = content.waitForExistence(timeout: 15)
+      let appeared = content.appears(within: 15)
       capture(app, "\(style)-\(name)")
       let selected = buttons.allElementsBoundByIndex.filter { $0.isSelected }
       XCTAssertEqual(selected.count, 1, name)

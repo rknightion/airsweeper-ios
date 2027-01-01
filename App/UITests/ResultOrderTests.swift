@@ -15,7 +15,7 @@ final class ResultOrderTests: XCTestCase {
     let all = app.descendants(matching: .any)
     let row = all.matching(NSPredicate(format: "label CONTAINS 'Example words'")).firstMatch
     let menu = all.matching(identifier: "result-order").firstMatch
-    guard app.buttons["Saved"].waitForExistence(timeout: 30), app.revealResult(row),
+    guard app.buttons["Saved"].appears(within: 30), app.revealResult(row),
       app.revealResult(menu, towardsTop: true)
     else {
       XCTFail("Older viewer must show rows in Viewer order before selecting a sort")
@@ -30,7 +30,7 @@ final class ResultOrderTests: XCTestCase {
 
     let guidance = "Update the viewer to use Oldest. Choose Viewer order."
     let notice = all.matching(NSPredicate(format: "label CONTAINS %@", guidance)).firstMatch
-    XCTAssertTrue(notice.waitForExistence(timeout: 10), "Missing viewer update notice for Oldest")
+    XCTAssertTrue(notice.appears(within: 10), "Missing viewer update notice for Oldest")
     XCTAssertFalse(
       app.buttons["Try again"].exists, "Unsupported order must not offer generic retry")
     XCTAssertFalse(row.exists, "Rows in an unconfirmed order must not be shown")
@@ -51,7 +51,7 @@ final class ResultOrderTests: XCTestCase {
   @MainActor private func visibleChoice(_ label: String, in app: XCUIApplication) -> XCUIElement? {
     let choices = app.descendants(matching: .any).matching(
       NSPredicate(format: "label == %@", label))
-    guard choices.firstMatch.waitForExistence(timeout: 5) else { return nil }
+    guard choices.firstMatch.appears(within: 5) else { return nil }
     return choices.allElementsBoundByIndex.first { $0.isHittable }
   }
 
@@ -78,7 +78,7 @@ final class ResultOrderTests: XCTestCase {
         image.lifetime = .keepAlways
         add(image)
       }
-      XCTAssertTrue(app.buttons["Saved"].waitForExistence(timeout: 30))
+      XCTAssertTrue(app.buttons["Saved"].appears(within: 30))
       if !groups { capture("search", containing: "Example words") }
       app.buttons["Calls"].firstMatch.tap()
       capture(

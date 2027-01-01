@@ -6,13 +6,13 @@ final class InvalidQueryTests: XCTestCase {
     app.launchArguments = ["-fixture-light", "-invalid-search-draft", "-AppleLanguages", "(en)"]
     app.launch()
     defer { app.terminate() }
-    XCTAssertTrue(app.buttons["Saved"].waitForExistence(timeout: 30))
+    XCTAssertTrue(app.buttons["Saved"].appears(within: 30))
     XCTAssertTrue(
-      app.buttons["Reset invalid filters"].waitForExistence(timeout: 5),
+      app.buttons["Reset invalid filters"].appears(within: 5),
       "Invalid search left Results empty without a recovery action")
     app.buttons["Reset invalid filters"].tap()
     XCTAssertTrue(
       app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Test call'"))
-        .firstMatch.waitForExistence(timeout: 10))
+        .firstMatch.appears(within: 10))
   }
 }
