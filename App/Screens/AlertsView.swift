@@ -195,18 +195,23 @@ private struct AlertRuleView: View {
   private func actionButton(
     _ title: LocalizedStringKey, role: ButtonRole? = nil, action: @escaping () -> Void
   ) -> some View {
-    let color =
+    let fill =
       if role == .destructive {
         colorScheme == .dark
           ? Color(red: 1, green: 0.52, blue: 0.55) : Color(red: 0.65, green: 0.12, blue: 0.16)
       } else {
-        Color.primary
+        Color(uiColor: .label)
       }
     return Button(role: role, action: action) {
-      detailRow(detailText(Text(title)).foregroundStyle(canWrite ? color : Color.secondary))
+      detailRow(detailText(Text(title).bold()))
+        .foregroundStyle(Color(uiColor: .systemBackground))
+        .background(fill, in: RoundedRectangle(cornerRadius: 12))
     }
     .buttonStyle(.plain)
+    .opacity(canWrite ? 1 : 0.65)
     .disabled(!canWrite)
+    .padding(.horizontal, 12)
+    .padding(.vertical, 4)
   }
 
   private func detailSection<Content: View>(

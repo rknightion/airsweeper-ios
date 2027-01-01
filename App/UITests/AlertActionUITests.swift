@@ -42,7 +42,10 @@ final class AlertActionUITests: XCTestCase {
       capture(app, "alert-title-largest")
     }
     let snooze = app.buttons["Snooze for 1 hour"]
+    let mark = app.buttons["Mark as seen"]
     guard reveal(snooze, in: app) else { return }
+    // The actions share a write gate; do not audit their transient disabled appearance.
+    if style == "light", !waitUntilEnabled(mark) { return }
     capture(app, "alert-actions-\(style)")
     if style == "light" { XCTAssertNoThrow(try app.performAccessibilityAudit()) }
 
@@ -62,7 +65,6 @@ final class AlertActionUITests: XCTestCase {
     XCTAssertFalse(endSnooze.exists, "The stale action must not be replayed")
 
     guard tap(snooze, in: app), reveal(endSnooze, in: app) else { return }
-    let mark = app.buttons["Mark as seen"]
     guard tap(mark, in: app, towardsTop: true) else { return }
     let seen = app.staticTexts.matching(
       NSPredicate(format: "label BEGINSWITH %@", "Previously seen")
@@ -137,14 +139,20 @@ final class AlertActionUITests: XCTestCase {
   @MainActor private func tap(
     _ element: XCUIElement, in app: XCUIApplication, towardsTop: Bool = false
   ) -> Bool {
-    guard reveal(element, in: app, towardsTop: towardsTop) else { return false }
+    guard reveal(element, in: app, towardsTop: towardsTop), waitUntilEnabled(element) else {
+      return false
+    }
+    element.tap()
+    return true
+  }
+
+  @MainActor private func waitUntilEnabled(_ element: XCUIElement) -> Bool {
     let enabled = XCTNSPredicateExpectation(
       predicate: NSPredicate(format: "enabled == YES"), object: element)
     guard XCTWaiter.wait(for: [enabled], timeout: 10) == .completed else {
       XCTFail("Action did not become enabled: \(element)")
       return false
     }
-    element.tap()
     return true
   }
 }
