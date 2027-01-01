@@ -142,17 +142,17 @@ final class ListLifecycleUITests: XCTestCase {
     ).firstMatch
     let emptyInbox = app.staticTexts
       .matching(NSPredicate(format: "label BEGINSWITH %@", noAlerts)).firstMatch
+    // Leave the launch list before querying its rows. Loading Day first gives Search
+    // a real disappear/appear cycle and exercises its interrupted count on return.
     for (tab, text, content) in [
+      ("Day", latest, app.buttons[latest].firstMatch),
       ("Search", count, provisional),
       ("Calls", count, provisional),
-      ("Day", latest, app.buttons[latest].firstMatch),
       ("Alerts", noAlerts, emptyInbox),
     ] {
-      if tab != "Search" {
-        let button = app.buttons.matching(identifier: tab).firstMatch
-        guard button.waitForExistence(timeout: 15) else { return XCTFail("Missing \(tab) tab") }
-        button.tap()
-      }
+      let button = app.buttons.matching(identifier: tab).firstMatch
+      guard button.waitForExistence(timeout: 15) else { return XCTFail("Missing \(tab) tab") }
+      button.tap()
       // Search and Calls share the same count. Confirm the selected screen first.
       let onTab = app.navigationBars[tab].firstMatch.waitForExistence(timeout: 15)
       let appeared = onTab && content.waitForExistence(timeout: 15)
