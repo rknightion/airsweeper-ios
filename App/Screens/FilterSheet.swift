@@ -16,8 +16,10 @@ struct FilterSheet: View {
   @State private var callChoices = ReadState<CallFilterChoices>()
   @State private var tags = ReadState<[FilterChoice]>()
   @State private var choicePage: ChoicePage?
-  @State private var wantsLatest = false
+  @State private var latestRequest: UUID?
   @State private var latestProblem: String?
+
+  private var canApply: Bool { latestRequest == nil && draft.validation == nil }
 
   private enum Field: Hashable {
     case frequency, belowMHz, minimumSeconds, belowSeconds, snr, identity
@@ -60,7 +62,9 @@ struct FilterSheet: View {
         if calls { await callChoices.load { try await library.viewer.callFilterChoices() } }
       }
       .task { await tags.load { try await library.viewer.filterTagChoices() } }
-      .task(id: wantsLatest) { await loadLatestDay() }
+    }
+    .task(id: latestRequest) { [request = latestRequest] in
+      if let request { await loadLatestDay(request) }
     }
   }
 
@@ -106,6 +110,7 @@ struct FilterSheet: View {
 
   private var cancelAction: some View {
     Button {
+      resetTimeRequest()
       dismiss()
     } label: {
       actionTitle("Cancel")
@@ -122,12 +127,13 @@ struct FilterSheet: View {
       .accessibilityLabel("Hide keyboard")
     } else {
       Button {
+        guard canApply else { return }
         apply(draft)
         dismiss()
       } label: {
         actionTitle("Apply")
       }
-      .disabled(draft.validation != nil)
+      .disabled(!canApply)
     }
   }
 
@@ -348,12 +354,13 @@ struct FilterSheet: View {
       }
       .tint(Color.primary)
       Button("Latest recorded day") {
+        guard latestRequest == nil else { return }
         latestProblem = nil
-        wantsLatest = true
+        latestRequest = UUID()
       }
       .tint(Color.primary)
-      .disabled(wantsLatest)
-      if wantsLatest { ProgressView("Finding the latest recorded day") }
+      .disabled(latestRequest != nil)
+      if latestRequest != nil { ProgressView("Finding the latest recorded day") }
       if let latestProblem { Text(latestProblem) }
       TimeEdge(title: "From", date: timeEdge($draft.from))
       TimeEdge(title: "Before", date: timeEdge($draft.to))
@@ -373,24 +380,25 @@ struct FilterSheet: View {
   }
 
   private func resetTimeRequest() {
-    wantsLatest = false
+    latestRequest = nil
     latestProblem = nil
   }
 
-  private func loadLatestDay() async {
-    guard wantsLatest else { return }
+  private func loadLatestDay(_ request: UUID) async {
+    guard latestRequest == request else { return }
+    // An explicit date edit or a newer lookup can supersede this task before it finishes.
+    defer { if latestRequest == request { latestRequest = nil } }
     do {
       let day = try await library.viewer.day()
       try Task.checkCancellation()
-      guard wantsLatest else { return }
+      guard latestRequest == request else { return }
       if !draft.setLatestDay(day) { latestProblem = "The viewer has no latest recorded day." }
     } catch is CancellationError {
       return
     } catch {
-      guard wantsLatest, !Task.isCancelled else { return }
+      guard latestRequest == request, !Task.isCancelled else { return }
       latestProblem = "The latest day is unavailable. You can still choose dates."
     }
-    wantsLatest = false
   }
 
   private var match: some View {
