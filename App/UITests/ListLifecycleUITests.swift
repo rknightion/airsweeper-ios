@@ -15,7 +15,10 @@ final class ListLifecycleUITests: XCTestCase {
     let app = launch("continue")
     defer { app.terminate() }
     XCTAssertTrue(label("Test call", in: app).waitForExistence(timeout: 10))
-    XCTAssertTrue(label("2 matches", in: app).waitForExistence(timeout: 10))
+    let total = app.collectionViews.firstMatch.staticTexts.matching(
+      NSPredicate(format: "identifier == %@ AND label == %@", "results-count", "2 matches")
+    ).firstMatch
+    XCTAssertTrue(total.waitForExistence(timeout: 10))
   }
 
   @MainActor func testStopAndResumeAnEmptyPage() {
