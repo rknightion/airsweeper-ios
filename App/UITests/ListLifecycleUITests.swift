@@ -138,7 +138,7 @@ final class ListLifecycleUITests: XCTestCase {
     let noAlerts = "No alerts"
     // Match both in one existence query. Reading the label separately forces another
     // accessibility snapshot, whose retries can outlast the wait timeout.
-    let provisional = app.staticTexts.matching(
+    let provisional = app.collectionViews.firstMatch.staticTexts.matching(
       NSPredicate(format: "identifier == %@ AND label == %@", "results-count", count)
     ).firstMatch
     let emptyInbox = app.staticTexts
@@ -164,6 +164,10 @@ final class ListLifecycleUITests: XCTestCase {
       add(attachment)
       XCTAssertTrue(onTab, "\(style): Expected the \(tab) screen")
       XCTAssertTrue(appeared, "\(tab): \(text)")
+      if style == "light", tab == "Calls" {
+        XCTAssertFalse(
+          app.buttons["filtered-position-map"].exists, "Calls must not offer Map results")
+      }
       if style == "light" { XCTAssertNoThrow(try app.performAccessibilityAudit(), tab) }
     }
   }
