@@ -12,7 +12,7 @@ final class AlertActionUITests: XCTestCase {
     var lightHeights: [CGFloat] = []
     for style in ["light", "largest"] {
       guard let app = launch(style) else { return }
-      defer { app.terminate() }
+      defer { Self.stop(app, style: style) }
       guard openRule(in: app) else { return }
       let rows = [
         (count, app.staticTexts.matching(NSPredicate(format: "label == %@", count)).firstMatch),
@@ -32,9 +32,7 @@ final class AlertActionUITests: XCTestCase {
   }
 
   @MainActor private func visit(_ style: String) {
-    guard let app = launch(style) else { return }
-    defer { app.terminate() }
-    guard openRule(in: app) else { return }
+    guard let app = launch(style), openRule(in: app) else { return }
     if style == "largest" {
       guard app.navigationBars["Example arrival"].waitForExistence(timeout: 15) else {
         XCTFail("The alert rule title did not load")
@@ -86,7 +84,9 @@ final class AlertActionUITests: XCTestCase {
     // Register cleanup before XCTest can stop the test inside launch().
     addTeardownBlock {
       await MainActor.run {
-        if app.state != .notRunning { app.terminate() }
+        let state = app.state
+        print("Alert fixture (\(style)) at teardown: state \(state.rawValue)")
+        if state != .notRunning { Self.stop(app, style: style) }
       }
     }
     app.launchArguments = [
@@ -94,17 +94,26 @@ final class AlertActionUITests: XCTestCase {
       "en_GB",
     ]
     app.launchEnvironment["TZ"] = "UTC"
-    if app.state != .notRunning { app.terminate() }
-    guard app.state == .notRunning else {
+    if app.state != .notRunning { Self.stop(app, style: style) }
+    let before = app.state
+    print("Alert fixture (\(style)) before launch: state \(before.rawValue)")
+    guard before == .notRunning else {
       XCTFail("Cannot launch the \(style) alert fixture while the previous app is running")
       return nil
     }
     app.launch()
-    guard app.state == .runningForeground else {
-      XCTFail("The \(style) alert fixture did not reach the foreground")
+    print("Alert fixture (\(style)) launch returned")
+    let after = app.state
+    guard after == .runningForeground else {
+      XCTFail("The \(style) alert fixture did not reach the foreground (state \(after.rawValue))")
       return nil
     }
     return app
+  }
+
+  @MainActor private static func stop(_ app: XCUIApplication, style: String) {
+    app.terminate()
+    XCTAssertEqual(app.state, .notRunning, "The \(style) alert fixture did not stop")
   }
 
   @MainActor private func openRule(in app: XCUIApplication) -> Bool {
