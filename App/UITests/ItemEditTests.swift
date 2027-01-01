@@ -131,7 +131,9 @@ final class ItemEditTests: XCTestCase {
     guard find(call, in: app) else { return false }
     call.tap()
     guard tap("Viewer notes and tags", in: app) else { return false }
-    return see("Note from the phone", in: app)
+    let note = "Note from the phone"
+    let text = app.staticTexts.matching(NSPredicate(format: "label == %@", note)).firstMatch
+    return find(text, in: app, named: note)
   }
 
   @MainActor private func tap(

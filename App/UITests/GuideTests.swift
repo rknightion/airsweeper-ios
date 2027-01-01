@@ -14,8 +14,8 @@ final class GuideTests: XCTestCase {
     app.launch()
     defer { app.terminate() }
 
-    let result = app.descendants(matching: .any)
-      .matching(NSPredicate(format: "label CONTAINS %@", "Guide example item")).firstMatch
+    let result = app.buttons
+      .matching(NSPredicate(format: "label BEGINSWITH %@", "Guide example item, ")).firstMatch
     guard app.buttons["Saved"].waitForExistence(timeout: 30), app.revealResult(result) else {
       capture(app, "\(style)-guide-search-failure")
       XCTFail("Missing the guide fixture search result")
@@ -27,13 +27,15 @@ final class GuideTests: XCTestCase {
       XCTFail("The item did not show its DMR display title")
       return
     }
-    let about = app.descendants(matching: .any).matching(identifier: "About DMR").firstMatch
+    let about = app.buttons["About DMR"].firstMatch
+    var hittable = about.isHittable
     for _ in 0..<4 {
-      if about.isHittable { break }
+      if hittable { break }
       app.swipeUp()
+      hittable = about.isHittable
     }
     capture(app, "\(style)-item-about-dmr")
-    guard about.isHittable else {
+    guard hittable else {
       XCTFail("Missing the About DMR link")
       return
     }
