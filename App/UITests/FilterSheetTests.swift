@@ -86,7 +86,13 @@ final class FilterSheetTests: XCTestCase {
     defer { app.terminate() }
     XCTAssertTrue(frequencyField(in: app).isHittable)
     capture(app, "\(style)-filter-sheet")
-    if style == "light" { XCTAssertNoThrow(try app.performAccessibilityAudit()) }
+    if style == "light" {
+      let hint = app.staticTexts[
+        "Leave Below empty for one frequency, or enter both ends for a range."
+      ]
+      XCTAssertTrue(hint.exists, "The frequency guidance must remain accessible")
+      XCTAssertNoThrow(try app.performAccessibilityAudit())
+    }
 
     let link = app.descendants(matching: .any)["filter-choices-Signal types"].firstMatch
     for _ in 0..<6 where !link.isHittable { app.swipeUp() }
