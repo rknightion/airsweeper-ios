@@ -8,10 +8,12 @@ final class ItemEditTests: XCTestCase {
 
   @MainActor func testNoteCloseGrowsWithTextSize() {
     let app = XCUIApplication()
-    addTeardownBlock { @MainActor in app.terminate() }
+    addTeardownBlock {
+      await MainActor.run { app.terminate() }
+    }
     var heights: [CGFloat] = []
-    for (index, style) in ["light", "largest"].enumerated() {
-      if index > 0 { app.terminate() }
+    for style in ["light", "largest"] {
+      if app.state != .notRunning { app.terminate() }
       guard app.state == .notRunning else {
         XCTFail("Cannot launch the \(style) note fixture while the previous app is running")
         return

@@ -72,13 +72,16 @@ final class ConversationTests: XCTestCase {
   {
     let app = XCUIApplication()
     // XCTest can halt the test inside launch(), before a caller could register cleanup.
-    addTeardownBlock { @MainActor in app.terminate() }
+    addTeardownBlock {
+      await MainActor.run { app.terminate() }
+    }
     app.launchArguments = [
       "-fixture-\(style)", "-fixture-conversation", "-AppleLanguages", "(en)",
       "-AppleLocale", "en_GB",
     ]
     if stalled { app.launchArguments.append("-fixture-conversation-stalled") }
     app.launchEnvironment["TZ"] = "UTC"
+    if app.state != .notRunning { app.terminate() }
     guard app.state == .notRunning else {
       XCTFail("Cannot launch the \(style) conversation fixture while the previous app is running")
       return nil
