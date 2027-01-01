@@ -35,13 +35,17 @@ final class AlertActionUITests: XCTestCase {
     guard let app = launch(style) else { return }
     defer { app.terminate() }
     guard openRule(in: app) else { return }
+    if style == "largest" {
+      guard app.navigationBars["Example arrival"].waitForExistence(timeout: 15) else {
+        XCTFail("The alert rule title did not load")
+        return
+      }
+      // Capture the full heading before scrolling to the actions.
+      capture(app, "alert-title-largest")
+    }
     let snooze = app.buttons["Snooze for 1 hour"]
     guard reveal(snooze, in: app) else { return }
-    let screenshot = XCTAttachment(
-      data: app.screenshot().pngRepresentation, uniformTypeIdentifier: UTType.png.identifier)
-    screenshot.name = "alert-actions-\(style).png"
-    screenshot.lifetime = .keepAlways
-    add(screenshot)
+    capture(app, "alert-actions-\(style)")
     if style == "light" { XCTAssertNoThrow(try app.performAccessibilityAudit()) }
 
     guard tap(snooze, in: app) else { return }
@@ -67,6 +71,14 @@ final class AlertActionUITests: XCTestCase {
     ).firstMatch
     guard reveal(seen, in: app), reveal(endSnooze, in: app, towardsTop: true) else { return }
     XCTAssertTrue(mark.waitForNonExistence(timeout: 15))
+  }
+
+  @MainActor private func capture(_ app: XCUIApplication, _ name: String) {
+    let screenshot = XCTAttachment(
+      data: app.screenshot().pngRepresentation, uniformTypeIdentifier: UTType.png.identifier)
+    screenshot.name = "\(name).png"
+    screenshot.lifetime = .keepAlways
+    add(screenshot)
   }
 
   @MainActor private func launch(_ style: String) -> XCUIApplication? {
