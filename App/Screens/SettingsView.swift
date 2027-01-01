@@ -3,47 +3,211 @@ import SwiftUI
 
 struct SettingsView: View {
   @Binding var address: String
+  @Environment(\.dynamicTypeSize) private var typeSize
+  private let connections = Connections.shared
   @State private var draft = ""
+  @State private var token = ""
+  @State private var removeToken = false
   @State private var checking = false
+  @State private var save = false
   @State private var message: String?
+  @State private var forgetting: Profiles.Profile?
+
+  private var selected: Profiles.Profile? {
+    let url = try? Server(draft).url.absoluteString
+    return connections.profiles.saved.first { $0.address == url }
+  }
+
+  private enum Anchor { case editor, status }
+
+  private struct ServerAction: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.colorScheme) private var scheme
+
+    func makeBody(configuration: Configuration) -> some View {
+      let blue =
+        scheme == .light
+        ? Color(red: 0.02, green: 0.27, blue: 0.62) : Color(red: 0.55, green: 0.8, blue: 1)
+      return configuration.label
+        .foregroundStyle(enabled ? blue : Color.secondary)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(minHeight: 44)
+        .contentShape(Rectangle())
+        .opacity(configuration.isPressed ? 0.8 : 1)
+    }
+  }
 
   var body: some View {
-    Form {
-      Section {
-        TextField("Server address", text: $draft)
-          .keyboardType(.URL)
-          .textContentType(.URL)
+    ScrollViewReader { proxy in
+      ScrollView {
+        VStack(alignment: .leading, spacing: 24) {
+          editor.id(Anchor.editor)
+          if !connections.profiles.saved.isEmpty {
+            savedServers { value in
+              choose(value)
+              proxy.scrollTo(Anchor.editor, anchor: .top)
+            }
+          }
+          help
+        }
+        .font(.body)
+        .buttonStyle(ServerAction())
+        .multilineTextAlignment(.leading)
+        .padding()
+      }
+      .scrollDismissesKeyboard(.interactively)
+      .onChange(of: message) {
+        if message != nil && typeSize.isAccessibilitySize {
+          proxy.scrollTo(Anchor.status, anchor: .center)
+        }
+      }
+    }
+    .disabled(checking)
+    .navigationTitle("Server")
+    .navigationBarTitleDisplayMode(.inline)
+    // Keep the connection help clear of the translucent tab bar while editing a server.
+    .toolbar(.hidden, for: .tabBar)
+    .onAppear { choose(address) }
+    .onChange(of: token) { message = nil }
+    .onChange(of: removeToken) {
+      token = ""
+      message = nil
+    }
+    .task(id: checking) { if checking { await check() } }
+    .alert(
+      "Forget server and remove its saved links?",
+      isPresented: Binding(
+        get: { forgetting != nil }, set: { if !$0 { forgetting = nil } }
+      ), presenting: forgetting
+    ) { profile in
+      Button("Forget", role: .destructive) { forget(profile) }
+      Button("Cancel", role: .cancel) {}
+    }
+  }
+
+  private var editor: some View {
+    VStack(alignment: .leading, spacing: 12) {
+      Text("Viewer health").font(.headline).accessibilityAddTraits(.isHeader)
+      if address.isEmpty { Text("No connection yet. Enter a server address below.") }
+      Text("Server address")
+      TextField("", text: Binding(get: { draft }, set: choose), axis: .vertical)
+        .accessibilityLabel("Server address")
+        .keyboardType(.URL)
+        .textInputAutocapitalization(.never)
+        .autocorrectionDisabled()
+        .privacySensitive()
+      if selected?.token != nil {
+        Toggle("Remove saved token", isOn: $removeToken)
+      }
+      if !removeToken {
+        let label =
+          selected?.token == nil ? "Optional access token" : "Replace token or leave blank"
+        Text(label)
+        SecureField("", text: $token)
+          .accessibilityLabel(Text(label))
           .textInputAutocapitalization(.never)
           .autocorrectionDisabled()
-          .disabled(checking)
-        Button("Check and save") { checking = true }
-          .disabled(draft.isEmpty || checking)
-        if checking { ProgressView("Contacting viewer") }
-        if let message { Text(message) }
-      } header: {
-        Text("Home viewer")
-      } footer: {
-        Text(
-          "Use the address you open in a browser, including http:// or https:// and the port. Only connect on a trusted network. There is no login."
-        )
+          .privacySensitive()
       }
+      Button("Check health") {
+        save = false
+        checking = true
+      }.disabled(draft.isEmpty)
+      if checking { ProgressView("Contacting viewer") }
+      if let message { Text(message).id(Anchor.status) }
+      Button("Check and save") {
+        save = true
+        checking = true
+      }.disabled(draft.isEmpty)
     }
-    .navigationTitle("Server")
-    .onAppear { draft = address }
-    .task(id: checking) {
-      guard checking else { return }
-      defer { checking = false }
-      message = nil
-      do {
-        let server = try Server(draft)
-        try await Library.viewer(for: server).checkConnection()
-        try Task.checkCancellation()
-        address = server.url.absoluteString
-        message = "Connected"
-      } catch is CancellationError {
-      } catch {
-        message = error.localizedDescription
+    .textFieldStyle(.roundedBorder)
+  }
+
+  private func savedServers(select: @escaping (String) -> Void) -> some View {
+    VStack(alignment: .leading, spacing: 12) {
+      Text("Saved servers").font(.headline).accessibilityAddTraits(.isHeader)
+      ForEach(connections.profiles.saved) { profile in
+        let current = profile.address == address
+        Button {
+          select(profile.address)
+        } label: {
+          VStack(alignment: .leading, spacing: 4) {
+            Text(current ? "Current server" : "Select server").font(.headline)
+            Text(verbatim: profile.address).fixedSize(horizontal: false, vertical: true)
+          }
+        }
+        .accessibilityLabel(current ? "Current server" : "Select server")
+        .accessibilityValue(Text(verbatim: profile.address))
+        .privacySensitive()
+        Button("Forget server") { forgetting = profile }
+          .accessibilityValue(Text(verbatim: profile.address))
+          .privacySensitive()
+        Divider()
       }
+      Button("Add another server") { select("") }
     }
+  }
+
+  private var help: some View {
+    VStack(alignment: .leading, spacing: 12) {
+      Text("Connection help").font(.headline).accessibilityAddTraits(.isHeader)
+      Text(
+        "Enter the viewer’s root address: https:// or http://, the host and any port. Leave out page paths and login details. Prefer HTTPS. HTTP sends data and tokens in plain text. Only use it on a trusted network."
+      )
+      Text(
+        "If you refused local access, open Settings → Privacy & Security → Local Network and allow Airsweeper. Check Wi-Fi and the viewer address too."
+      )
+      Text(
+        "Select a saved server and choose Check and save to switch. Addresses and tokens stay in this phone’s keychain. Removing the phone passcode removes these connections."
+      )
+    }
+  }
+
+  private func choose(_ address: String) {
+    token = ""
+    removeToken = false
+    draft = address
+    message = nil
+  }
+
+  private func forget(_ profile: Profiles.Profile) {
+    var next = connections.profiles
+    next.saved.removeAll { $0.id == profile.id }
+    if next.active == profile.id { next.active = nil }
+    do {
+      try connections.apply(next)
+      UserDefaults.standard.removeObject(forKey: profile.bookmarkKey)
+      choose("")
+    } catch { message = error.localizedDescription }
+  }
+
+  private func check() async {
+    defer { checking = false }
+    message = nil
+    do {
+      let server = try Server(draft)
+      let credential = removeToken ? nil : (token.isEmpty ? selected?.token : token)
+      let viewer: Viewer
+      #if DEBUG
+        if ViewerFixture.selected != nil {
+          viewer = ViewerFixture.viewer
+        } else {
+          viewer = Viewer(server: server, token: credential)
+        }
+      #else
+        viewer = Viewer(server: server, token: credential)
+      #endif
+      defer { viewer.close() }
+      try await viewer.checkConnection()
+      try Task.checkCancellation()
+      if save {
+        var next = connections.profiles
+        next.select(server, token: credential)
+        try connections.apply(next)
+        token = ""
+      }
+      message = "Connected. The search database is ready."
+    } catch is CancellationError {
+    } catch { message = error.localizedDescription }
   }
 }

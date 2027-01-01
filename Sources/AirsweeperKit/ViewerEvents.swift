@@ -11,29 +11,39 @@ public enum ViewerEvent: Sendable, Equatable {
 }
 
 extension Viewer {
-  /// Read committed change hints until disconnected or cancelled. Reconnecting starts with ready.
-  public func events(_ receive: @Sendable (ViewerEvent) async -> Void) async throws {
-    try Task.checkCancellation()
+  func eventRequest() throws -> URLRequest {
     var request = URLRequest(url: try server.endpoint("/api/v1/events"))
     request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+    return try authorised(request)
+  }
+
+  /// Read committed change hints until disconnected or cancelled. Reconnecting starts with ready.
+  public func events(_ receive: @Sendable (ViewerEvent) async -> Void) async throws {
+    let request = try eventRequest()
     let (stream, records) = AsyncThrowingStream<ViewerEvent, any Error>.makeStream(
       bufferingPolicy: .bufferingOldest(32))
     let configuration = URLSessionConfiguration.ephemeral
-    // The viewer sends a heartbeat every 15 seconds. Ordinary JSON timeouts are too short.
-    configuration.timeoutIntervalForRequest = 40
+    // The viewer sends a heartbeat every 15 seconds.
+    configuration.timeoutIntervalForRequest = request.timeoutInterval
     configuration.timeoutIntervalForResource = 600
     configuration.urlCache = nil
     configuration.httpShouldSetCookies = false
+    configuration.httpCookieStorage = nil
     configuration.urlCredentialStorage = nil
     let session = URLSession(
       configuration: configuration, delegate: EventReader(records), delegateQueue: nil)
     defer { session.invalidateAndCancel() }
-    session.dataTask(with: request).resume()
-    for try await event in stream {
-      try Task.checkCancellation()
-      await receive(event)
+    let unregister = try startStream(session.dataTask(with: request))
+    defer { unregister() }
+    do {
+      for try await event in stream {
+        try checkActive()
+        await receive(event)
+      }
+      try checkActive()
+    } catch let error as URLError where error.code == .cancelled {
+      throw CancellationError()
     }
-    try Task.checkCancellation()
   }
 }
 
