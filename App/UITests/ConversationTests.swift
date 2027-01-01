@@ -91,8 +91,10 @@ final class ConversationTests: XCTestCase {
       XCTFail("The \(style) conversation fixture did not reach the foreground")
       return nil
     }
-    let result = row("Conversation example", in: app)
-    guard result.waitForExistence(timeout: 20) else {
+    let result = app.collectionViews.firstMatch.buttons.matching(
+      NSPredicate(format: "label BEGINSWITH %@", "Conversation example")
+    ).firstMatch
+    guard app.revealResult(result) else {
       XCTFail("Missing the \(style) conversation fixture search result")
       return nil
     }

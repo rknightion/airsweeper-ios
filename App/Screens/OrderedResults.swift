@@ -7,19 +7,21 @@ struct OrderedResults: View {
   let groups: Binding<Bool>?
   let applied: String
   let clear: (() -> Void)?
+  let showsPositionMap: Bool
   @AppStorage private var order: String
   @AppStorage private var speech: Bool
   @AppStorage private var includeShort: Bool
 
   init(
     query: Search, scope: Scope, groups: Binding<Bool>?, applied: String,
-    clear: (() -> Void)?
+    clear: (() -> Void)?, showsPositionMap: Bool = false
   ) {
     self.query = query
     self.scope = scope
     self.groups = groups
     self.applied = applied
     self.clear = clear
+    self.showsPositionMap = showsPositionMap
     let key = "results.\(scope.rawValue)"
     _order = AppStorage(wrappedValue: "", "\(key).order")
     _speech = AppStorage(wrappedValue: false, "\(key).speech")
@@ -35,7 +37,8 @@ struct OrderedResults: View {
     SearchRows(
       query: ordered, scope: scope, groups: groups, applied: applied, clear: clear,
       controls: OrderControls(
-        scope: scope, order: $order, speech: $speech, includeShort: $includeShort)
+        scope: scope, order: $order, speech: $speech, includeShort: $includeShort),
+      showsPositionMap: showsPositionMap
     )
     .id([order, String(speech), String(includeShort)])
     .navigationBarTitleDisplayMode(.inline)

@@ -20,7 +20,7 @@ from airsweeper.viewer import migrate, refresh
 from airsweeper.viewer.db import Database
 from airsweeper.viewer.refresh import day
 from tests.viewer import data
-from tests.viewer.data import servers
+from tests.viewer.data import pictures, servers
 
 
 async def index(dsn: str) -> None:
@@ -40,6 +40,7 @@ async def index(dsn: str) -> None:
 def run(folder: Path, dsn: str) -> None:
     with servers.connect(dsn) as pg:
         data.fill(pg, folder, late=False)
+        pictures.load(pg, folder)
         pg.execute("SET search_path=radio,public")
         with pg.transaction():
             listen_conversations.rebuild(pg, replica=True)
@@ -65,7 +66,7 @@ def run(folder: Path, dsn: str) -> None:
                 target.hardlink_to(audio / "tone.mp3")
 
     asyncio.run(index(dsn))
-    roots = f"[viewer.roots.audio]\nprefix = '{data.AUDIO}'\nfolder = '{audio}'\n"
+    roots = f"[viewer.roots.audio]\nprefix = '{data.AUDIO}'\nfolder = '{audio}'\n" + pictures.ROOT
     with servers.viewer(folder, reader, roots, edit=dsn) as address:
         if not ipaddress.ip_address(urlsplit(address).hostname).is_loopback:
             raise ValueError("The test viewer must be local")

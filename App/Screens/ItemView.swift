@@ -18,6 +18,8 @@ struct ItemView: View {
             if !item.encrypted { AudioOptions(id: item.id).id(item.id) }
             NavigationLink("Conversation") { ConversationView(id: item.id) }
           }
+          ItemPictureLink(item: item)
+          ItemPositionMapLink(item: item)
           let saved = library.saved.contains { $0.id == id || $0.id == item.id }
           Button(
             saved ? "Remove from Saved" : "Save", systemImage: saved ? "bookmark.fill" : "bookmark"
