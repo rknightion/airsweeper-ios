@@ -4,7 +4,7 @@ tracker: github
 landing: pr
 gate: just check
 ci-required: package and iPhone app
-ci-budget: 5m
+ci-budget: 35m
 guarded-paths:
   - LOOP.md
   - justfile

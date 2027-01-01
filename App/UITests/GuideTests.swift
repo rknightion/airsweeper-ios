@@ -16,13 +16,13 @@ final class GuideTests: XCTestCase {
 
     let result = app.buttons
       .matching(NSPredicate(format: "label BEGINSWITH %@", "Guide example item, ")).firstMatch
-    guard app.buttons["Saved"].waitForExistence(timeout: 30), app.revealResult(result) else {
+    guard app.buttons["Saved"].appears(within: 30), app.revealResult(result) else {
       capture(app, "\(style)-guide-search-failure")
       XCTFail("Missing the guide fixture search result")
       return
     }
     result.tap()
-    guard app.navigationBars["DMR"].waitForExistence(timeout: 15) else {
+    guard app.navigationBars["DMR"].appears(within: 15) else {
       capture(app, "\(style)-guide-item-failure")
       XCTFail("The item did not show its DMR display title")
       return
@@ -41,7 +41,7 @@ final class GuideTests: XCTestCase {
     }
     about.tap()
 
-    let loaded = app.staticTexts["Example radio guide."].waitForExistence(timeout: 15)
+    let loaded = app.staticTexts["Example radio guide."].appears(within: 15)
     capture(app, "\(style)-catalogue-dmr")
     guard loaded else {
       XCTFail("Catalogue did not show the guide for source type dmr.\n\(app.debugDescription)")

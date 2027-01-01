@@ -43,7 +43,7 @@ final class ItemEditTests: XCTestCase {
     guard see("Note from the viewer", in: app), see("Note from the phone", in: app) else { return }
     capture(app, "edits-conflict")
     guard tap("Replace viewer version", in: app) else { return }
-    XCTAssertTrue(app.navigationBars["Notes and tags"].waitForExistence(timeout: 10))
+    XCTAssertTrue(app.navigationBars["Notes and tags"].appears(within: 10))
     XCTAssertTrue(app.staticTexts["Note from the phone"].exists)
   }
 
@@ -55,15 +55,15 @@ final class ItemEditTests: XCTestCase {
     else { return }
     XCTAssertFalse(app.buttons["Save change"].exists)
     guard tap("Retry the same request", in: app),
-      app.navigationBars["Notes and tags"].waitForExistence(timeout: 10)
+      app.navigationBars["Notes and tags"].appears(within: 10)
     else {
       XCTFail("The saved star was not confirmed")
       return
     }
-    XCTAssertTrue(listButton("Remove viewer star", in: app).waitForExistence(timeout: 10))
+    XCTAssertTrue(listButton("Remove viewer star", in: app).appears(within: 10))
     guard tap("Recent changes", in: app, inList: true, waitForReadiness: false) else { return }
     let rows = app.buttons.matching(identifier: "viewer-change-row")
-    XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 10))
+    XCTAssertTrue(rows.firstMatch.appears(within: 10))
     XCTAssertEqual(rows.count, 2, "The history should contain one star and the original note")
     rows.firstMatch.tap()
     guard tap("Undo change", in: app), tap("Undo this change", in: app),
@@ -93,7 +93,7 @@ final class ItemEditTests: XCTestCase {
       find(app.buttons.matching(identifier: "viewer-change-row").firstMatch, in: app)
     else { return }
     app.buttons.matching(identifier: "viewer-change-row").firstMatch.tap()
-    XCTAssertTrue(app.navigationBars["Note"].waitForExistence(timeout: 10))
+    XCTAssertTrue(app.navigationBars["Note"].appears(within: 10))
     guard see("1 of 1 changed", in: app) else { return }
     XCTAssertFalse(app.buttons["Undo change"].exists)
   }
@@ -119,13 +119,13 @@ final class ItemEditTests: XCTestCase {
         guard tap(button, in: app, inList: true) else { return }
       }
       let editor = app.navigationBars[title]
-      XCTAssertTrue(editor.waitForExistence(timeout: 10), title)
+      XCTAssertTrue(editor.appears(within: 10), title)
       capture(app, "\(style)-edits-\(photo)")
       if style == "light" && photo == "note" {
         XCTAssertNoThrow(try app.performAccessibilityAudit())
       }
       guard tap("viewer-edit-close", in: app) else { return }
-      XCTAssertTrue(app.navigationBars["Notes and tags"].waitForExistence(timeout: 10))
+      XCTAssertTrue(app.navigationBars["Notes and tags"].appears(within: 10))
       XCTAssertFalse(editor.exists, "\(title) did not close")
     }
     // At the largest text size, history is below the name editors in the lazy list.
@@ -136,7 +136,7 @@ final class ItemEditTests: XCTestCase {
     capture(app, "\(style)-edits-history")
     if style == "light" { XCTAssertNoThrow(try app.performAccessibilityAudit()) }
     first.tap()
-    XCTAssertTrue(app.navigationBars["Note"].waitForExistence(timeout: 10))
+    XCTAssertTrue(app.navigationBars["Note"].appears(within: 10))
     guard see("1 of 1 changed", in: app) else { return }
     capture(app, "\(style)-edits-change")
   }
@@ -196,7 +196,7 @@ final class ItemEditTests: XCTestCase {
     _ element: XCUIElement, in app: XCUIApplication, named name: String = "element",
     waitForReadiness: Bool = true, file: StaticString = #filePath, line: UInt = #line
   ) -> Bool {
-    if waitForReadiness && element.waitForExistence(timeout: 3) && element.isHittable {
+    if waitForReadiness && element.appears(within: 3) && element.isHittable {
       return true
     }
     // SwiftUI only exposes some rows after scrolling; waiting cannot reveal them.

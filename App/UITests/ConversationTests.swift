@@ -5,7 +5,7 @@ final class ConversationTests: XCTestCase {
   @MainActor func testReturnWhilePlayConversationIsLoading() {
     guard let app = openConversation("light", stalled: true) else { return }
     let play = app.buttons["Play conversation"]
-    XCTAssertTrue(play.waitForExistence(timeout: 10))
+    XCTAssertTrue(play.appears(within: 10))
     play.tap()
     let loading = XCTNSPredicateExpectation(
       predicate: NSPredicate(format: "enabled == NO"), object: play)
@@ -16,10 +16,10 @@ final class ConversationTests: XCTestCase {
     XCTAssertTrue(call.exists)
     call.tap()
     let detail = app.navigationBars["Example call"]
-    XCTAssertTrue(detail.waitForExistence(timeout: 5))
+    XCTAssertTrue(detail.appears(within: 5))
     detail.buttons.firstMatch.tap()
 
-    XCTAssertTrue(play.waitForExistence(timeout: 5))
+    XCTAssertTrue(play.appears(within: 5))
     XCTAssertTrue(play.isEnabled, "Play conversation stayed blocked after returning")
     if play.isEnabled { play.tap() }
   }
@@ -30,7 +30,7 @@ final class ConversationTests: XCTestCase {
 
   @MainActor private func captureConversation(_ style: String) {
     guard let app = openConversation(style) else { return }
-    XCTAssertTrue(row("2 receptions folded", in: app).waitForExistence(timeout: 10))
+    XCTAssertTrue(row("2 receptions folded", in: app).appears(within: 10))
     XCTAssertTrue(row("Voice label: Voice A", in: app).exists)
     XCTAssertTrue(row("Length: 3 s", in: app).exists)
     XCTAssertTrue(row("Automatic transcript", in: app).exists)
@@ -50,8 +50,8 @@ final class ConversationTests: XCTestCase {
     }
     capture(app, "conversation-actions-\(style)")
     link.tap()
-    XCTAssertTrue(app.navigationBars["Transcripts"].waitForExistence(timeout: 10))
-    XCTAssertTrue(app.staticTexts["Alternative automatic transcript"].waitForExistence(timeout: 10))
+    XCTAssertTrue(app.navigationBars["Transcripts"].appears(within: 10))
+    XCTAssertTrue(app.staticTexts["Alternative automatic transcript"].appears(within: 10))
     capture(app, "conversation-transcripts-\(style)")
     if style == "light" { XCTAssertNoThrow(try app.performAccessibilityAudit()) }
     let other = app.staticTexts["Other model"]
@@ -92,16 +92,16 @@ final class ConversationTests: XCTestCase {
       return nil
     }
     let result = row("Conversation example", in: app)
-    guard result.waitForExistence(timeout: 20) else {
+    guard result.appears(within: 20) else {
       XCTFail("Missing the \(style) conversation fixture search result")
       return nil
     }
     result.tap()
     let link = app.buttons["Conversation"]
     if !link.isHittable { app.swipeUp() }
-    XCTAssertTrue(link.waitForExistence(timeout: 10))
+    XCTAssertTrue(link.appears(within: 10))
     link.tap()
-    XCTAssertTrue(app.navigationBars["Conversation"].waitForExistence(timeout: 10))
+    XCTAssertTrue(app.navigationBars["Conversation"].appears(within: 10))
     return app
   }
 
