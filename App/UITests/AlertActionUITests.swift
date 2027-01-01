@@ -6,20 +6,32 @@ final class AlertActionUITests: XCTestCase {
   @MainActor func testDarkAlertActions() { visit("dark") }
   @MainActor func testLargestTextAlertActions() { visit("largest") }
 
-  @MainActor private func visit(_ style: String) {
-    let app = XCUIApplication()
-    app.launchArguments = [
-      "-fixture-\(style)", "-alert-action-fixture", "-AppleLanguages", "(en)", "-AppleLocale",
-      "en_GB",
-    ]
-    app.launchEnvironment["TZ"] = "UTC"
-    app.launch()
-    defer { app.terminate() }
+  @MainActor func testDetailRowsGrowAtLargestTextSize() {
+    let labels = ["Showing 0 examples", "Explore the underlying search"]
+    var lightHeights: [CGFloat] = []
+    for style in ["light", "largest"] {
+      let app = launch(style)
+      defer { app.terminate() }
+      guard openRule(in: app) else { return }
+      for (index, label) in labels.enumerated() {
+        let row = app.descendants(matching: .any)
+          .matching(NSPredicate(format: "label == %@", label)).firstMatch
+        guard reveal(row, in: app) else { return }
+        let height = row.frame.height
+        XCTAssertGreaterThan(height, 0, label)
+        if style == "light" {
+          lightHeights.append(height)
+        } else {
+          XCTAssertGreaterThan(height, lightHeights[index], "\(label) must grow with Dynamic Type")
+        }
+      }
+    }
+  }
 
-    let tab = app.buttons["Alerts"]
-    guard tap(tab, in: app) else { return }
-    let row = app.descendants(matching: .any)["alert-rule"].firstMatch
-    guard tap(row, in: app) else { return }
+  @MainActor private func visit(_ style: String) {
+    let app = launch(style)
+    defer { app.terminate() }
+    guard openRule(in: app) else { return }
     let snooze = app.buttons["Snooze for 1 hour"]
     guard reveal(snooze, in: app) else { return }
     let screenshot = XCTAttachment(
@@ -48,6 +60,22 @@ final class AlertActionUITests: XCTestCase {
     ).firstMatch
     guard reveal(seen, in: app), reveal(endSnooze, in: app, towardsTop: true) else { return }
     XCTAssertTrue(mark.waitForNonExistence(timeout: 15))
+  }
+
+  @MainActor private func launch(_ style: String) -> XCUIApplication {
+    let app = XCUIApplication()
+    app.launchArguments = [
+      "-fixture-\(style)", "-alert-action-fixture", "-AppleLanguages", "(en)", "-AppleLocale",
+      "en_GB",
+    ]
+    app.launchEnvironment["TZ"] = "UTC"
+    app.launch()
+    return app
+  }
+
+  @MainActor private func openRule(in app: XCUIApplication) -> Bool {
+    guard tap(app.buttons["Alerts"], in: app) else { return false }
+    return tap(app.descendants(matching: .any)["alert-rule"].firstMatch, in: app)
   }
 
   @MainActor private func reveal(
