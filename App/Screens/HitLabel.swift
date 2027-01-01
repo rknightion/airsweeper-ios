@@ -10,9 +10,9 @@ struct HitLabel: View {
   @Environment(\.colorScheme) private var colorScheme
 
   // Keep the full call summary in one wrapping text layout as the list resizes.
-  private var callSummary: String {
+  private var callSummary: Text {
+    let title = Text(hit.title).font(.headline)
     var lines = [
-      hit.title,
       hit.t.formatted(date: .abbreviated, time: .standard),
       "Call · \(frequencyLabel(hit.freqHz)) · \(hit.seconds.map(lengthLabel) ?? "Length unknown")",
     ]
@@ -22,13 +22,13 @@ struct HitLabel: View {
       }
       lines.append(hit.transcriptLabel)
     }
-    return lines.joined(separator: "\n")
+    return Text("\(title)\n\(lines.joined(separator: "\n"))")
   }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 5) {
       if hit.kind == .call {
-        Text(verbatim: callSummary).font(.body).fixedSize(horizontal: false, vertical: true)
+        callSummary.fixedSize(horizontal: false, vertical: true)
       } else {
         Text(hit.title).font(.headline)
         Text(hit.t.formatted(date: .abbreviated, time: .standard))
