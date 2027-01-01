@@ -97,32 +97,23 @@ private struct AlertRuleView: View {
   var body: some View {
     let request = active ? work.id : nil
     let rule = state.value?.alerts.first { $0.id == id }
-    List {
-      ReadStatus(state: state) { work.send(()) }
-      if let notice { Label(notice, systemImage: "exclamationmark.triangle") }
-      if working && !state.loading { ProgressView("Saving alert") }
-      if let rule {
-        Text(rule.condition)
-        if !rule.enabled { Label("Paused", systemImage: "pause.circle") }
-        if let until = rule.snoozedUntil {
-          Text("Snoozed until \(until.formatted())")
+    ScrollView {
+      // A rule has a small, bounded detail. Keep its lower rows in the layout as text grows
+      // instead of letting a lazy List discard them when they move beyond the viewport.
+      VStack(alignment: .leading, spacing: 16) {
+        ReadStatus(state: state) { work.send(()) }
+        if let notice { Label(notice, systemImage: "exclamationmark.triangle") }
+        if working && !state.loading { ProgressView("Saving alert") }
+        if let rule {
+          ruleDetails(rule)
+        } else if !state.loading, state.error == nil {
+          detailText(Text("This alert is no longer available."))
         }
-        if state.value?.writable == true, rule.enabled {
-          actions(for: rule)
-        }
-        if let unread = rule.unread { examples("Unread", unread) }
-        if let seen = rule.seen { examples("Previously seen", seen) }
-        if rule.unread == nil && rule.seen == nil { Text("No matches yet") }
-        NavigationLink {
-          SearchRows(query: Search(filter: rule.filter), scope: .everything)
-            .navigationTitle(rule.name)
-        } label: {
-          detailText(Text("Explore the underlying search"))
-        }
-      } else if !state.loading, state.error == nil {
-        Text("This alert is no longer available.")
       }
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .padding()
     }
+    .background(Color(uiColor: .systemGroupedBackground))
     .navigationTitle(rule?.name ?? "Alert")
     .onAppear { visible = true }
     .onDisappear { visible = false }
@@ -131,8 +122,40 @@ private struct AlertRuleView: View {
     }
   }
 
+  @ViewBuilder private func ruleDetails(_ rule: Alerts.Rule) -> some View {
+    card {
+      detailRow(detailText(Text(rule.condition)))
+      if !rule.enabled { detailRow(Label("Paused", systemImage: "pause.circle")) }
+      if let until = rule.snoozedUntil {
+        detailRow(detailText(Text("Snoozed until \(until.formatted())")))
+      }
+    }
+    if state.value?.writable == true, rule.enabled {
+      actions(for: rule)
+    }
+    if let unread = rule.unread { examples("Unread", unread) }
+    if let seen = rule.seen { examples("Previously seen", seen) }
+    if rule.unread == nil && rule.seen == nil {
+      card { detailRow(detailText(Text("No matches yet"))) }
+    }
+    card {
+      NavigationLink {
+        SearchRows(query: Search(filter: rule.filter), scope: .everything)
+          .navigationTitle(rule.name)
+      } label: {
+        detailRow(
+          Label {
+            detailText(Text("Explore the underlying search"))
+          } icon: {
+            Image(systemName: "magnifyingglass")
+          })
+      }
+      .buttonStyle(.plain)
+    }
+  }
+
   private func actions(for rule: Alerts.Rule) -> some View {
-    Section {
+    detailSection(Text("Alert actions")) {
       if rule.unread != nil {
         actionButton("Mark as seen") { perform { try await $0.markAlertSeen(rule) } }
       }
@@ -148,11 +171,9 @@ private struct AlertRuleView: View {
           perform { try await $0.turnOffAlert(rule) }
         }
       } else {
-        detailText(Text("Update the viewer to snooze or turn off this alert in the app."))
-          .foregroundStyle(Color.primary)
+        detailRow(
+          detailText(Text("Update the viewer to snooze or turn off this alert in the app.")))
       }
-    } header: {
-      sectionHeading(Text("Alert actions"))
     }
   }
 
@@ -169,16 +190,38 @@ private struct AlertRuleView: View {
           ? Color(red: 0.45, green: 0.75, blue: 1) : Color(red: 0, green: 0.32, blue: 0.75)
       }
     return Button(role: role, action: action) {
-      detailText(Text(title)).foregroundStyle(canWrite ? color : Color.secondary)
+      detailRow(detailText(Text(title)).foregroundStyle(canWrite ? color : Color.secondary))
     }
+    .buttonStyle(.plain)
     .disabled(!canWrite)
   }
 
-  private func sectionHeading(_ text: Text) -> some View {
-    text
-      .font(.subheadline.weight(.semibold))
-      .foregroundStyle(Color.primary)
-      .fixedSize(horizontal: false, vertical: true)
+  private func detailSection<Content: View>(
+    _ heading: Text, @ViewBuilder content: () -> Content
+  ) -> some View {
+    VStack(alignment: .leading, spacing: 8) {
+      heading
+        .font(.subheadline.weight(.semibold))
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityAddTraits(.isHeader)
+        .padding(.horizontal, 16)
+      card(content)
+    }
+  }
+
+  private func card<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+    VStack(alignment: .leading, spacing: 0, content: content)
+      .background(
+        Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20))
+  }
+
+  private func detailRow<Content: View>(_ content: Content) -> some View {
+    content
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .padding(.horizontal, 16)
+      .padding(.vertical, 12)
+      .frame(minHeight: 44)
+      .contentShape(Rectangle())
   }
 
   private func detailText(_ text: Text) -> some View {
@@ -209,24 +252,25 @@ private struct AlertRuleView: View {
   }
 
   private func examples(_ title: String, _ summary: Alerts.Summary) -> some View {
-    Section {
+    detailSection(Text("\(title) (\(summary.count))")) {
       if summary.count > summary.items.count {
-        detailText(Text("Showing \(summary.items.count) examples"))
+        detailRow(detailText(Text("Showing \(summary.items.count) examples")))
       }
       ForEach(summary.items) { item in
         NavigationLink {
           ItemView(id: item.id)
         } label: {
-          VStack(alignment: .leading, spacing: 4) {
-            Text(item.first.isEmpty ? item.type ?? item.kind : item.first.joined(separator: ", "))
-              .font(.headline)
-            Text(item.t.formatted(date: .abbreviated, time: .standard))
-            Text(frequencyLabel(item.freqHz)).foregroundStyle(.secondary)
-          }.accessibilityElement(children: .combine)
+          detailRow(
+            VStack(alignment: .leading, spacing: 4) {
+              Text(item.first.isEmpty ? item.type ?? item.kind : item.first.joined(separator: ", "))
+                .font(.headline)
+              Text(item.t.formatted(date: .abbreviated, time: .standard))
+              Text(frequencyLabel(item.freqHz)).foregroundStyle(.primary)
+            }.fixedSize(horizontal: false, vertical: true)
+              .accessibilityElement(children: .combine))
         }
+        .buttonStyle(.plain)
       }
-    } header: {
-      sectionHeading(Text("\(title) (\(summary.count))"))
     }
   }
 }
