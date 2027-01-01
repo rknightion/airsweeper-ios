@@ -11,6 +11,8 @@
       $0.hasPrefix("-list-fixture-")
     }.map { String($0.dropFirst("-list-fixture-".count)) }
     static let shared = ListLifecycleFixture()
+    // Exercise the failed read and automatic retry without a 45-second UI wait.
+    static let arrivalRetryDelay: Duration? = scenario == "retry" ? .milliseconds(100) : nil
 
     private var firstPages = 0
     private var continuations = 0
@@ -98,7 +100,9 @@
       case "/api/v1/search/arrivals" where scenario == "retry" || scenario == "visibility":
         arrivals += 1
         status = scenario == "retry" && arrivals == 1 ? 503 : 200
-        reply = #"{"count":1,"state":"exact"}"#
+        // Only the successful retry carries the count expected by the UI test.
+        let count = status == 503 ? 2 : 1
+        reply = #"{"count":\#(count),"state":"exact"}"#
       case "/api/v1/day" where scenario == "alerts-revisit":
         leftInbox = true
         return nil  // Keep the normal Day response.
