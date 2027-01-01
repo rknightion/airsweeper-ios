@@ -24,7 +24,7 @@ final class ItemEditTests: XCTestCase {
         XCTFail("The \(style) note fixture did not reach the foreground")
         return
       }
-      guard openNotes(app), tap("Edit note", in: app) else { return }
+      guard openNotes(app), tap("Edit note", in: app, inList: true) else { return }
       let close = app.buttons["viewer-edit-close"].firstMatch
       guard find(close, in: app, named: "Close") else { return }
       heights.append(close.frame.height)
@@ -36,7 +36,10 @@ final class ItemEditTests: XCTestCase {
   @MainActor func testConflictShowsBothVersionsBeforeReplacement() {
     let app = launch("light", scenario: "conflict")
     defer { app.terminate() }
-    guard openNotes(app), tap("Edit note", in: app), tap("Save change", in: app) else { return }
+    guard openNotes(app), tap("Edit note", in: app, inList: true), tap("Save change", in: app)
+    else {
+      return
+    }
     guard see("Note from the viewer", in: app), see("Note from the phone", in: app) else { return }
     capture(app, "edits-conflict")
     guard tap("Replace viewer version", in: app) else { return }
@@ -47,7 +50,7 @@ final class ItemEditTests: XCTestCase {
   @MainActor func testLostStarReplyAndUndo() {
     let app = launch("light", scenario: "lost-reply")
     defer { app.terminate() }
-    guard openNotes(app), tap("Star on viewer", in: app), tap("Save change", in: app),
+    guard openNotes(app), tap("Star on viewer", in: app, inList: true), tap("Save change", in: app),
       see("The viewer may already have saved this change.", in: app)
     else { return }
     XCTAssertFalse(app.buttons["Save change"].exists)
@@ -57,8 +60,8 @@ final class ItemEditTests: XCTestCase {
       XCTFail("The saved star was not confirmed")
       return
     }
-    XCTAssertTrue(app.buttons["Remove viewer star"].waitForExistence(timeout: 10))
-    guard tap("Recent changes", in: app, waitForReadiness: false) else { return }
+    XCTAssertTrue(listButton("Remove viewer star", in: app).waitForExistence(timeout: 10))
+    guard tap("Recent changes", in: app, inList: true, waitForReadiness: false) else { return }
     let rows = app.buttons.matching(identifier: "viewer-change-row")
     XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 10))
     XCTAssertEqual(rows.count, 2, "The history should contain one star and the original note")
@@ -80,12 +83,13 @@ final class ItemEditTests: XCTestCase {
     }
     guard
       find(
-        app.buttons["Recent changes"], in: app, named: "Recent changes", waitForReadiness: false)
+        listButton("Recent changes", in: app), in: app, named: "Recent changes",
+        waitForReadiness: false)
     else { return }
     XCTAssertFalse(app.buttons["Correct transcript"].exists)
     XCTAssertFalse(app.buttons["viewer-name-radio-0"].exists)
     XCTAssertFalse(app.buttons["viewer-name-talkgroup-1"].exists)
-    guard tap("Recent changes", in: app, waitForReadiness: false),
+    guard tap("Recent changes", in: app, inList: true, waitForReadiness: false),
       find(app.buttons.matching(identifier: "viewer-change-row").firstMatch, in: app)
     else { return }
     app.buttons.matching(identifier: "viewer-change-row").firstMatch.tap()
@@ -98,8 +102,7 @@ final class ItemEditTests: XCTestCase {
     let app = launch(style)
     defer { app.terminate() }
     guard openNotes(app) else { return }
-    let editNote = app.collectionViews.firstMatch.buttons
-      .matching(NSPredicate(format: "label == %@", "Edit note")).firstMatch
+    let editNote = listButton("Edit note", in: app)
     guard find(editNote, in: app, named: "Edit note") else { return }
     capture(app, "\(style)-edits-notes")
     for (button, title, photo) in [
@@ -113,7 +116,7 @@ final class ItemEditTests: XCTestCase {
         editNote.tap()
       } else {
         if photo == "radio" { app.swipeUp(velocity: .slow) }
-        guard tap(button, in: app) else { return }
+        guard tap(button, in: app, inList: true) else { return }
       }
       let editor = app.navigationBars[title]
       XCTAssertTrue(editor.waitForExistence(timeout: 10), title)
@@ -127,7 +130,7 @@ final class ItemEditTests: XCTestCase {
     }
     // At the largest text size, history is below the name editors in the lazy list.
     if style == "largest" { app.swipeUp() }
-    guard tap("Recent changes", in: app, waitForReadiness: false) else { return }
+    guard tap("Recent changes", in: app, inList: true, waitForReadiness: false) else { return }
     let first = app.buttons.matching(identifier: "viewer-change-row").firstMatch
     guard find(first, in: app) else { return }
     capture(app, "\(style)-edits-history")
@@ -160,16 +163,22 @@ final class ItemEditTests: XCTestCase {
       .matching(NSPredicate(format: "label BEGINSWITH %@", "Edit fixture call\n")).firstMatch
     guard find(call, in: app) else { return false }
     call.tap()
-    guard tap("Viewer notes and tags", in: app) else { return false }
+    guard tap("Viewer notes and tags", in: app, inList: true) else { return false }
     let note = "Note from the phone"
-    let text = app.staticTexts.matching(NSPredicate(format: "label == %@", note)).firstMatch
+    let text = app.collectionViews.firstMatch.staticTexts
+      .matching(NSPredicate(format: "label == %@", note)).firstMatch
     return find(text, in: app, named: note)
   }
 
+  @MainActor private func listButton(_ name: String, in app: XCUIApplication) -> XCUIElement {
+    app.collectionViews.firstMatch.buttons
+      .matching(NSPredicate(format: "identifier == %@ OR label == %@", name, name)).firstMatch
+  }
+
   @MainActor private func tap(
-    _ label: String, in app: XCUIApplication, waitForReadiness: Bool = true
+    _ label: String, in app: XCUIApplication, inList: Bool = false, waitForReadiness: Bool = true
   ) -> Bool {
-    let element = app.buttons[label].firstMatch
+    let element = inList ? listButton(label, in: app) : app.buttons[label].firstMatch
     guard find(element, in: app, named: label, waitForReadiness: waitForReadiness) else {
       return false
     }
