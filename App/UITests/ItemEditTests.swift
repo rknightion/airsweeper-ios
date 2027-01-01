@@ -25,7 +25,7 @@ final class ItemEditTests: XCTestCase {
         return
       }
       guard openNotes(app), tap("Edit note", in: app) else { return }
-      let close = editorClose(in: app)
+      let close = app.buttons["viewer-edit-close"].firstMatch
       guard find(close, in: app, named: "Close") else { return }
       heights.append(close.frame.height)
     }
@@ -112,9 +112,7 @@ final class ItemEditTests: XCTestCase {
       if style == "light" && photo == "note" {
         XCTAssertNoThrow(try app.performAccessibilityAudit())
       }
-      let close = editorClose(in: app)
-      guard find(close, in: app, named: "Close") else { return }
-      close.tap()
+      guard tap("viewer-edit-close", in: app) else { return }
       XCTAssertTrue(app.navigationBars["Notes and tags"].waitForExistence(timeout: 10))
       XCTAssertFalse(editor.exists, "\(title) did not close")
     }
@@ -157,11 +155,6 @@ final class ItemEditTests: XCTestCase {
     let note = "Note from the phone"
     let text = app.staticTexts.matching(NSPredicate(format: "label == %@", note)).firstMatch
     return find(text, in: app, named: note)
-  }
-
-  @MainActor private func editorClose(in app: XCUIApplication) -> XCUIElement {
-    // Resolve the sheet action by identifier, not by the label shared with its confirmation.
-    app.buttons.matching(NSPredicate(format: "identifier == %@", "viewer-edit-close")).firstMatch
   }
 
   @MainActor private func tap(
