@@ -84,8 +84,22 @@ final class FilterSheetTests: XCTestCase {
     XCTAssertTrue(app.buttons["Cancel"].isEnabled)
 
     let from = form.switches["From"].firstMatch
-    guard revealInForm(from, in: form) else { return XCTFail("The From control is not reachable") }
-    from.tap()
+    // SwiftUI exposes a full-width accessibility row and the actual switch inside it.
+    let toggle = from.switches.firstMatch
+    let viewport = form.frame.intersection(app.frame)
+    func fullyVisible() -> Bool {
+      guard toggle.isHittable else { return false }
+      let frame = toggle.frame
+      return !frame.isEmpty && viewport.contains(frame)
+    }
+    var visible = fullyVisible()
+    for _ in 0..<4 {
+      if visible { break }
+      form.swipeUp(velocity: .slow)
+      visible = fullyVisible()
+    }
+    guard visible else { return XCTFail("The From switch itself is not fully visible") }
+    toggle.tap()
     XCTAssertTrue(pending.waitForNonExistence(timeout: 10), "Manual dates supersede the lookup")
     XCTAssertTrue(apply.isEnabled, "The explicit date must be ready to apply")
     XCTAssertEqual(from.value as? String, "1")
