@@ -8,6 +8,7 @@ ci-budget: 5m
 guarded-paths:
   - LOOP.md
   - justfile
+  - Distribution/*.py
   - .github/workflows/**
   - App/Airsweeper.xcodeproj/**
   - '*.entitlements'
