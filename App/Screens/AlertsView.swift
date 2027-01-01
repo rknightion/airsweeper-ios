@@ -85,6 +85,7 @@ private struct AlertRuleView: View {
   @Environment(Library.self) private var library
   @Environment(\.scenePhase) private var phase
   @Environment(\.colorScheme) private var colorScheme
+  @Environment(\.dynamicTypeSize) private var typeSize
   @State private var visible = false
   @State private var working = false
   @State private var notice: String?
@@ -101,6 +102,13 @@ private struct AlertRuleView: View {
       // A rule has a small, bounded detail. Keep its lower rows in the layout as text grows
       // instead of letting a lazy List discard them when they move beyond the viewport.
       VStack(alignment: .leading, spacing: 16) {
+        if typeSize.isAccessibilitySize, let rule {
+          Text(rule.name)
+            .font(.title2.bold())
+            .lineLimit(nil)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityHidden(true)  // The native navigation title already speaks the full name.
+        }
         ReadStatus(state: state) { work.send(()) }
         if let notice {
           HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -121,6 +129,7 @@ private struct AlertRuleView: View {
     }
     .background(Color(uiColor: .systemGroupedBackground))
     .navigationTitle(rule?.name ?? "Alert")
+    .navigationBarTitleDisplayMode(typeSize.isAccessibilitySize ? .inline : .automatic)
     .onAppear { visible = true }
     .onDisappear { visible = false }
     .task(id: request) {
