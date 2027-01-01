@@ -147,9 +147,10 @@ struct FilterSheet: View {
       }
   }
 
-  private func field(_ title: LocalizedStringKey, text: Binding<String>, focus key: Field)
-    -> some View
-  {
+  private func field(
+    _ title: LocalizedStringKey, text: Binding<String>, focus key: Field,
+    help: LocalizedStringKey? = nil
+  ) -> some View {
     VStack(alignment: .leading, spacing: 6) {
       Text(title)
         .fixedSize(horizontal: false, vertical: true)
@@ -166,6 +167,10 @@ struct FilterSheet: View {
             .allowsHitTesting(false)
             .accessibilityHidden(true)
         }
+      if let help {
+        Text(help)
+          .fixedSize(horizontal: false, vertical: true)
+      }
     }
     .font(.body)
     .foregroundStyle(Color.primary)
@@ -181,7 +186,8 @@ struct FilterSheet: View {
             draft.frequency = ""
             draft.frequencyMHz = $0
           }),
-        focus: .frequency
+        focus: .frequency,
+        help: "One frequency: leave Below empty."
       )
       if let problem = draft.frequencyProblem {
         Text(problem).fixedSize(horizontal: false, vertical: true)
@@ -196,7 +202,8 @@ struct FilterSheet: View {
             draft.frequencyMHz = start
             draft.belowMHz = $0
           }),
-        focus: .belowMHz
+        focus: .belowMHz,
+        help: "Range: fill in both fields."
       )
       Menu("UK band presets") {
         ForEach(FrequencyBand.allCases, id: \.self) { band in
@@ -204,10 +211,6 @@ struct FilterSheet: View {
         }
       }
       .tint(Color.primary)
-      Text("Leave Below empty for one frequency, or enter both ends for a range.")
-        .font(.body)
-        .foregroundStyle(Color.primary)
-        .fixedSize(horizontal: false, vertical: true)
     } header: {
       FilterSectionTitle("Frequency")
     }
