@@ -49,7 +49,7 @@ struct Results: View {
                 filters = SearchOptions()
                 submit()
               },
-            showsPositionMap: true
+            showsPositionMap: !calls
           )
           .id(scope)
           .id(revision)
