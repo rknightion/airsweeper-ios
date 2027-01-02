@@ -65,9 +65,18 @@ build-app:
 
 # Cross-compile and run both test bundles on an available iPhone simulator
 [group('check')]
-test-app:
+test-app shard="":
     #!/usr/bin/env bash
     set -euo pipefail
+    # CI runs the suite in two halves, one per runner. Shard 1 runs these classes and shard 2
+    # skips them, so a new test lands in shard 2. With no shard, everything runs.
+    first=(GuideTests InvalidQueryTests ItemEditTests ResultOrderTests TabTests)
+    case "{{ shard }}" in
+      "") select=() ;;
+      1) select=("${first[@]/#/-only-testing:AirsweeperUITests/}") ;;
+      2) select=("${first[@]/#/-skip-testing:AirsweeperUITests/}") ;;
+      *) echo "Unknown shard: {{ shard }}" >&2; exit 2 ;;
+    esac
     device=$(xcrun simctl list devices available -j | python3 -c '
     import json, re, sys
     devices = json.load(sys.stdin)["devices"]
@@ -79,7 +88,8 @@ test-app:
     # Match SwiftPM's single simulator slice. The generic build above still checks all architectures.
     xcodebuild test -project App/Airsweeper.xcodeproj -scheme Airsweeper -configuration Debug \
       -destination "platform=iOS Simulator,id=$device" -derivedDataPath .build/app ONLY_ACTIVE_ARCH=YES \
-      -parallel-testing-enabled NO -resultBundlePath "$result" CODE_SIGNING_ALLOWED=NO || status=$?
+      -parallel-testing-enabled NO -resultBundlePath "$result" ${select[@]+"${select[@]}"} \
+      CODE_SIGNING_ALLOWED=NO || status=$?
     mkdir -p .build/screenshots
     output=$(mktemp -d .build/screenshots/tabs.XXXXXX)
     xcrun xcresulttool export attachments --path "$result" --output-path "$output"
