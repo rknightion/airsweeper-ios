@@ -48,7 +48,17 @@ struct Results: View {
               : {
                 filters = SearchOptions()
                 submit()
-              }
+              },
+            chips: filters.chips,
+            removeChip: {
+              filters.removeChip($0)
+              submit()
+            },
+            useSuggestedDates: {
+              filters.useSuggestedDates($0)
+              // Retry the query the viewer refused, not any unsubmitted text in the field.
+              revision = UUID()
+            }
           )
           .id(scope)
           .id(revision)
@@ -75,14 +85,17 @@ struct Results: View {
         if text.isEmpty && !submitted.isEmpty { submit() }
       }
       .toolbar {
-        Button("Filters", systemImage: "line.3.horizontal.decrease.circle") { editing = true }
-          .accessibilityValue(filters == SearchOptions() ? "None" : "Applied")
+        ToolbarItem(placement: .topBarTrailing) {
+          FilterToolbarButton(applied: filters != SearchOptions(), isPresented: $editing)
+            .frame(width: 44, height: 44)
+        }
       }
       .sheet(isPresented: $editing) {
         FilterSheet(calls: calls, draft: filters) { selected in
           filters = selected
           submit()
         }
+        .filterFixtureTextSize()
       }
     }
   }
