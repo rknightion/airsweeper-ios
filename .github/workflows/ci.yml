@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
 permissions: {}
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   simulator:
@@ -19,7 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {persist-credentials: false}
-      - uses: rknightion/.github/.github/actions/setup-just@2efa67952feb364ad519f84e2d1401387716f273 # v1.72.1
+      - uses: rknightion/.github/.github/actions/setup-just@939a8c57bb5737d6399ae072c0830048356a0486 # v1.72.2
       - name: Show the toolchain
         run: xcodebuild -version && swift --version
       - name: Check and test the package
@@ -50,7 +50,7 @@ jobs:
           ref: 9794128706868d2d62c4dc725d2e640bf8dd989f
           path: viewer
           persist-credentials: false
-      - uses: rknightion/.github/.github/actions/setup-just@2efa67952feb364ad519f84e2d1401387716f273 # v1.72.1
+      - uses: rknightion/.github/.github/actions/setup-just@939a8c57bb5737d6399ae072c0830048356a0486 # v1.72.2
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with: {version: '0.14.0', enable-cache: false, github-token: '', download-from-astral-mirror: false}
       - name: Prepare FFmpeg and Swift 6.4 for the loopback contract tests
@@ -76,12 +76,53 @@ jobs:
         env:
           AIRSWEEPER_ORDER_CONTRACT: '1'
 
+  secret-scan:
+    permissions: {contents: read}
+    uses: rknightion/.github/.github/workflows/secret-scan.yml@939a8c57bb5737d6399ae072c0830048356a0486 # v1.72.2
+
+  # Pull requests run privacy sweep, actionlint, enforcing Zizmor with annotations and dependency
+  # review in one job.
+  pr-metadata:
+    if: ${{ github.event_name == 'pull_request' }}
+    permissions: {contents: read, issues: read, pull-requests: read}
+    uses: rknightion/.github/.github/workflows/pr-metadata.yml@939a8c57bb5737d6399ae072c0830048356a0486 # v1.72.2
+    with:
+      runs-on: ubuntu-26.04
+      skip-docs-only-lint: true
+      skip-actionlint-without-workflow-changes: true
+      check-privacy: true
+      check-actionlint: true
+      check-zizmor: true
+      check-dependency-review: true
+
+  # Non-PR events run Zizmor with SARIF upload to Code Scanning.
+  zizmor:
+    if: ${{ github.event_name != 'pull_request' }}
+    permissions: {security-events: write, contents: read, actions: read}
+    uses: rknightion/.github/.github/workflows/zizmor.yml@939a8c57bb5737d6399ae072c0830048356a0486 # v1.72.2
+
   app:
     name: package and iPhone app
-    needs: [simulator, viewer]
-    if: always()
+    needs: [simulator, viewer, secret-scan, pr-metadata, zizmor]
+    if: ${{ always() }}
     runs-on: ubuntu-26.04
-    timeout-minutes: 2
+    timeout-minutes: 5
+    permissions: {}
     steps:
-      - name: Require both test jobs to pass
-        run: test '${{ needs.simulator.result }}' = success && test '${{ needs.viewer.result }}' = success
+      - name: Require every applicable job to succeed
+        env:
+          SIMULATOR: ${{ needs.simulator.result }}
+          VIEWER: ${{ needs.viewer.result }}
+          SECRET_SCAN: ${{ needs.secret-scan.result }}
+          PR_METADATA: ${{ needs.pr-metadata.result }}
+          ZIZMOR: ${{ needs.zizmor.result }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          [ "$SIMULATOR" = success ] || { echo "simulator=$SIMULATOR"; exit 1; }
+          [ "$VIEWER" = success ] || { echo "viewer=$VIEWER"; exit 1; }
+          [ "$SECRET_SCAN" = success ] || { echo "secret-scan=$SECRET_SCAN"; exit 1; }
+          if [ "$EVENT" = pull_request ]; then
+            [ "$PR_METADATA" = success ] && [ "$ZIZMOR" = skipped ] || { echo "pr-metadata=$PR_METADATA zizmor=$ZIZMOR"; exit 1; }
+          else
+            [ "$PR_METADATA" = skipped ] && [ "$ZIZMOR" = success ] || { echo "pr-metadata=$PR_METADATA zizmor=$ZIZMOR"; exit 1; }
+          fi
